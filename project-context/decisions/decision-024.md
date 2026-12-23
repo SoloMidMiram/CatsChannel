@@ -2,7 +2,7 @@
 # decision-024: Use two explicit media-validation paths: local-library acquisition through MediaService with full byte validation and integrity checks; Telegram-hosted intake through metadata policy bound to the receiving bot, followed by file_id reuse without byte download or decoding.
 
 - Status: `implemented`
-- Freshness: `current`
+- Freshness: `stable`
 - Area: `architecture`
 - Recorded: `2026-11-02`
 - Last verified: `2026-11-02`
