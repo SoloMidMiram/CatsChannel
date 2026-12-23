@@ -1,0 +1,870 @@
+{
+  "base": "b8aa0b43fe1ae4c95a94bc8678c720124d9b72ee",
+  "as_of": "2026-12-23",
+  "entries": [
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-020",
+        "kind": "document",
+        "title": "Official Codex memories guidance",
+        "locator": "https://learn.chatgpt.com/docs/customization/memories.md",
+        "captured_at": "2026-10-16",
+        "freshness": "current",
+        "last_verified_at": "2026-11-18",
+        "notes": "ACT-P2A: Read the original external URL on November 18; guidance concerning recall versus required instructions and layered AGENTS.md remains present. Verification is limited to that documentary claim. See source-189."
+      },
+      "age_days": 35,
+      "reason": "November 18 memory guidance reading only. No present vendor claim.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-021",
+        "kind": "document",
+        "title": "Official Codex AGENTS.md guidance",
+        "locator": "https://learn.chatgpt.com/docs/agent-configuration/agents-md.md",
+        "captured_at": "2026-10-16",
+        "freshness": "current",
+        "last_verified_at": "2026-11-18",
+        "notes": "ACT-P2A: Read the original external URL on November 18; guidance concerning recall versus required instructions and layered AGENTS.md remains present. Verification is limited to that documentary claim. See source-189."
+      },
+      "age_days": 35,
+      "reason": "November 18 AGENTS.md reading only. Local decision-008 remains independently defined.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-141",
+        "kind": "document",
+        "title": "Reply-entry concurrency parent failure and correction",
+        "locator": "docs/evidence/reply-entry-concurrency-2026-10-31.md",
+        "captured_at": "2026-10-31",
+        "freshness": "current",
+        "last_verified_at": "2026-10-31",
+        "content_sha256": "748eed2efa00969e50128067946c47ac8150b61242847d48cef456621d36d357"
+      },
+      "age_days": 53,
+      "reason": "Parent concurrency failure and correction on the October 31 revision.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-142",
+        "kind": "document",
+        "title": "Restricted reply pilot download rejection",
+        "locator": "docs/evidence/reply-entry-live-2026-10-31.md",
+        "captured_at": "2026-10-31",
+        "freshness": "current",
+        "last_verified_at": "2026-10-31",
+        "content_sha256": "58061654b9af82b2151bade2c76e83c074ec074a606b19484fdf47d14790a235"
+      },
+      "age_days": 53,
+      "reason": "Download rejection in the restricted pilot, before hosted reuse.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-143",
+        "kind": "document",
+        "title": "Telegram-hosted reuse and metadata evidence contract",
+        "locator": "docs/TELEGRAM_HOSTED_REUSE.md",
+        "captured_at": "2026-11-01",
+        "freshness": "current",
+        "last_verified_at": "2026-11-01"
+      },
+      "age_days": 52,
+      "reason": "Receiving-bot identity and metadata checks define the hosted reuse contract.",
+      "result": {
+        "freshness": "stable"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-145",
+        "kind": "document",
+        "title": "Post-pilot repository reconciliation",
+        "locator": "docs/evidence/post-pilot-reconciliation-2026-11-02.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02",
+        "content_sha256": "715faed47c619e8812d0dcfa83d80c8077c76af453399ec4fc8dc7b1214264ec"
+      },
+      "age_days": 51,
+      "reason": "Reconciliation explicitly anchored to main 54e88b0.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-144",
+        "kind": "document",
+        "title": "Telegram-hosted bounded private acceptance receipt",
+        "locator": "docs/evidence/telegram-hosted-private-acceptance-2026-11-01.md",
+        "captured_at": "2026-11-01",
+        "freshness": "current",
+        "last_verified_at": "2026-11-01",
+        "content_sha256": "2097aa6eaa4901552882cb1da684f29e9c0e5efa91cb3fe83432f339b741b7f9"
+      },
+      "age_days": 52,
+      "reason": "One November 1 private send without byte validation.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-146",
+        "kind": "document",
+        "title": "Two-path media decision and PR 39 merge reconciliation",
+        "locator": "docs/evidence/two-path-media-decision-2026-11-02.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02",
+        "content_sha256": "4de6657daec90fa621dc14a4b8515ef7d16586a9af96a2e5a7a816b479643218"
+      },
+      "age_days": 51,
+      "reason": "PR 39 merge history and original rationale for decision-024.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-147",
+        "kind": "document",
+        "title": "Repository, workflow and discovery investigation map",
+        "locator": "docs/REPOSITORY_MAP.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02"
+      },
+      "age_days": 51,
+      "reason": "Repository map scoped to 2b347bc.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-151",
+        "kind": "document",
+        "title": "Verified Honey Shorts identity and extractor probe",
+        "locator": "docs/YOUTUBE_DISCOVERY_INVESTIGATION.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02"
+      },
+      "age_days": 51,
+      "reason": "Channel and loaded link sample from the original browser session.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-148",
+        "kind": "document",
+        "title": "Audited rejection implementation and acceptance contract",
+        "locator": "docs/REVIEW_REJECTION.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02"
+      },
+      "age_days": 51,
+      "reason": "Retain the documented rejection slice as implemented at capture. No new moderation qualification.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-149",
+        "kind": "document",
+        "title": "Fail-closed review/publication startup isolation",
+        "locator": "docs/REVIEW_ISOLATION.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02"
+      },
+      "age_days": 51,
+      "reason": "Retain the startup isolation slice at capture. No present deployment inference.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-150",
+        "kind": "document",
+        "title": "Disposable backup/restore qualification boundaries",
+        "locator": "docs/BACKUP_RESTORE_QUALIFICATION.md",
+        "captured_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02"
+      },
+      "age_days": 51,
+      "reason": "Disposable restore exercise only. No production recovery claim.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-152",
+        "kind": "document",
+        "title": "D1 approved channel watchlist contract",
+        "locator": "docs/DISCOVERY_WATCHLIST.md",
+        "captured_at": "2026-11-05",
+        "freshness": "current",
+        "last_verified_at": "2026-11-05"
+      },
+      "age_days": 48,
+      "reason": "D1 metadata-only watchlist contract. No live resolution claim.",
+      "result": {
+        "freshness": "stable"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-153",
+        "kind": "document",
+        "title": "YouTube metadata discovery research and automation design",
+        "locator": "docs/discovery/IMPLEMENTATION_PLAN.md",
+        "captured_at": "2026-11-05",
+        "freshness": "current",
+        "last_verified_at": "2026-11-05"
+      },
+      "age_days": 48,
+      "reason": "Planning snapshot. Later acceptance matrix governs progress.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-180",
+        "kind": "document",
+        "title": "Offline YouTube playlist provider contract",
+        "locator": "docs/discovery/AUTOMATION_ARCHITECTURE.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "Playlist contract checked against youtube_playlists.py and test_youtube_playlist_provider.py.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-184",
+        "kind": "document",
+        "title": "Bounded UUSH qualification package",
+        "locator": "docs/discovery/UUSH_QUALIFICATION.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "Qualification procedure checked against uush_qualification.py and test_uush_qualification.py.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-158",
+        "kind": "document",
+        "title": "Staged discovery acceptance and roadmap reconciliation",
+        "locator": "docs/discovery/DISCOVERY_ACCEPTANCE_MATRIX.md",
+        "captured_at": "2026-11-09",
+        "freshness": "current",
+        "last_verified_at": "2026-11-09"
+      },
+      "age_days": 44,
+      "reason": "Matrix at ad65368 before scheduler integration.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-159",
+        "kind": "document",
+        "title": "YouTube API policy and retention decision",
+        "locator": "docs/discovery/YOUTUBE_API_POLICY_AND_RETENTION.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "Internal written-clearance requirement only. External terms were reviewed in November.",
+      "result": {
+        "freshness": "stable"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-183",
+        "kind": "document",
+        "title": "Weekly offline discovery acceptance",
+        "locator": "docs/discovery/WEEKLY_ACCEPTANCE_2026-11-18.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "November 18 weekly synthetic acceptance only.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-181",
+        "kind": "document",
+        "title": "Discovery ledger persistence contract",
+        "locator": "docs/DATABASE.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "Ledger contract checked against discovery_ledger.py and test_discovery_ledger.py.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-182",
+        "kind": "document",
+        "title": "One-shot synthetic discovery recovery",
+        "locator": "docs/DATABASE.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "Recovery contract checked against scanner.py and test_discovery_scanner.py.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-185",
+        "kind": "document",
+        "title": "Known-video metadata lookup contract",
+        "locator": "docs/discovery/DISCOVERY_ACCEPTANCE_MATRIX.md",
+        "captured_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12"
+      },
+      "age_days": 41,
+      "reason": "Known-video row checked against youtube_videos.py and test_youtube_video_lookup.py only.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-186",
+        "kind": "document",
+        "title": "PR 56 repeated-cursor review finding",
+        "locator": "https://github.com/SoloMidMiram/CatsChannel/pull/56#discussion_r4578943031",
+        "captured_at": "2026-11-15",
+        "freshness": "current",
+        "last_verified_at": "2026-11-15"
+      },
+      "age_days": 38,
+      "reason": "Original PR 56 review discussion. Current behavior checked separately via source-182.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-187",
+        "kind": "document",
+        "title": "PR 56 final discovery merge",
+        "locator": "https://github.com/SoloMidMiram/CatsChannel/commit/ad653687a91e9b0a2c4c770bc23606fadebe5cbf",
+        "captured_at": "2026-11-15",
+        "freshness": "current",
+        "last_verified_at": "2026-11-15"
+      },
+      "age_days": 38,
+      "reason": "Git merge ad65368 records PR 56 integration.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "sources",
+      "original": {
+        "id": "source-188",
+        "kind": "document",
+        "title": "Post-merge discovery CI on main",
+        "locator": "https://github.com/SoloMidMiram/CatsChannel/actions/runs/43730028685",
+        "captured_at": "2026-11-15",
+        "freshness": "current",
+        "last_verified_at": "2026-11-15"
+      },
+      "age_days": 38,
+      "reason": "Run 43730028685 belongs to that merge only.",
+      "result": {
+        "freshness": "historical"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-064",
+        "kind": "fact",
+        "area": "telegram",
+        "tags": [
+          "pr-38",
+          "pilot",
+          "hosted-media",
+          "acceptance"
+        ],
+        "statement": "Merged PR 38 completed one bounded private acceptance: 23220422-byte hosted video, confirmed review, actual admin approval, one confirmed publication attempt and Telegram read-back of exact parent, with zero getFile/download/decode calls.",
+        "status": "verified",
+        "source": "source-144",
+        "recorded_at": "2026-11-01",
+        "freshness": "current",
+        "last_verified_at": "2026-11-01",
+        "verified_against": [
+          "source-144"
+        ],
+        "supersedes": null,
+        "scope": "Tested merged main 54e88b0; observer stopped cleanly. Metadata integrity, public separation, full moderation and pre-commit restart durability remain outside acceptance; issue 8 remains open.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 52,
+      "reason": "Single bounded pilot recorded by source-144.",
+      "result": {
+        "freshness": "historical",
+        "brief": null
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "recorded_at": "2026-11-02",
+        "last_verified_at": "2026-11-02",
+        "freshness": "current",
+        "source": "source-146",
+        "verified_against": [
+          "source-143",
+          "source-144",
+          "source-146"
+        ],
+        "id": "decision-024",
+        "kind": "decision",
+        "area": "architecture",
+        "tags": [
+          "media-service",
+          "validation",
+          "hosted-media",
+          "acquisition"
+        ],
+        "status": "implemented",
+        "supersedes": "decision-002",
+        "statement": "Use two explicit media-validation paths: local-library acquisition through MediaService with full byte validation and integrity checks; Telegram-hosted intake through metadata policy bound to the receiving bot, followed by file_id reuse without byte download or decoding.",
+        "details": "This supersedes only the universal shared acquisition/library-path requirement. Local-library items retain full decoding, manifest and SHA-256 checks. Hosted evidence is telegram_metadata with full_decode=false and sha256=null, never a byte-safety claim. Both paths preserve truthful provenance and converge on durable submission, review and publication boundaries; handlers do not invent validation evidence.",
+        "scope": "Implemented by merged PR 38; no runtime changes, public isolation approval or production acceptance introduced by this documentation correction.",
+        "brief": {
+          "section": "current_state",
+          "priority": 100
+        }
+      },
+      "age_days": 51,
+      "reason": "Enduring separation of fully validated bytes and Telegram metadata reuse per source-143.",
+      "result": {
+        "freshness": "stable"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-071",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "mapping",
+          "discovery",
+          "moderation"
+        ],
+        "statement": "At baseline 2b347bc, the maps identify single-video acquisition and approve-only moderation. Browser inspection subsequently verified HoneyTheGingerGirlCat channel ID UC0o-_FwPhZS5Xr0XTmwqwkw and 48 loaded Shorts links.",
+        "status": "verified",
+        "source": "source-151",
+        "recorded_at": "2026-11-02",
+        "freshness": "current",
+        "last_verified_at": "2026-11-02",
+        "verified_against": [
+          "source-147",
+          "source-151"
+        ],
+        "supersedes": "fact-067",
+        "scope": "The owner-authorized ten-entry metadata-only yt-dlp probe returned zero entries after TLS EOF. Pagination and unattended extraction remain unqualified. Scheduler and moderation improvements are separate scopes.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 51,
+      "reason": "Original channel sample and map only. Link count can change.",
+      "result": {
+        "freshness": "historical",
+        "brief": null
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-080",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "providers",
+          "pagination"
+        ],
+        "statement": "The offline playlist adapter supports uploads and explicitly selected experimental UUSH on a shared bounded Data API transport.",
+        "status": "verified",
+        "source": "source-180",
+        "recorded_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12",
+        "verified_against": [
+          "source-180"
+        ],
+        "supersedes": null,
+        "scope": "Synthetic fixtures only. Cursor binding and scan-wide budgets belong to the scanner; policy clearance and live qualification remain open.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 41,
+      "reason": "Uploads and optional UUSH selection in youtube_playlists.py. Synthetic provider tests.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-084",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "qualification",
+          "uush"
+        ],
+        "statement": "The UUSH qualification package separates bounded evidence collection from independent manual Shorts-tab sample review.",
+        "status": "verified",
+        "source": "source-184",
+        "recorded_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12",
+        "verified_against": [
+          "source-184"
+        ],
+        "supersedes": null,
+        "scope": "Synthetic execution only; deployment-host evidence and #51 clearance remain open.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 41,
+      "reason": "Separate bounded collection and manual review under source-184. Synthetic package tests.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-079",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "policy",
+          "retention"
+        ],
+        "statement": "Issue #51 requires written clearance for the multi-owner API discovery flow before production; offline synthetic engineering can proceed.",
+        "status": "verified",
+        "source": "source-159",
+        "recorded_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12",
+        "verified_against": [
+          "source-159"
+        ],
+        "supersedes": null,
+        "scope": "Issue #52 tracks deferred link-only review. API-derived data retention controls and live qualification remain open.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 41,
+      "reason": "Standing project restriction under source-159. No independent external policy update.",
+      "result": {
+        "freshness": "stable"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-083",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "acceptance",
+          "release"
+        ],
+        "statement": "The review stack qualifies one-shot recovery on synthetic data while live qualification and production policy approval remain open.",
+        "status": "verified",
+        "source": "source-183",
+        "recorded_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12",
+        "verified_against": [
+          "source-183"
+        ],
+        "supersedes": null,
+        "scope": "Integrated PR #56 head b13157a passed hosted Ubuntu, Windows and PostgreSQL CI. The production release decision remains deferred.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 41,
+      "reason": "Scope limited to weekly assessment in source-183.",
+      "result": {
+        "freshness": "historical",
+        "brief": null
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-081",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "persistence",
+          "retention"
+        ],
+        "statement": "The synthetic discovery ledger persists bounded observations and fenced scan progress independently of full coverage.",
+        "status": "verified",
+        "source": "source-181",
+        "recorded_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12",
+        "verified_against": [
+          "source-181"
+        ],
+        "supersedes": null,
+        "scope": "SQLite and PostgreSQL schema; production data policy and one-shot scanner acceptance remain open.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 41,
+      "reason": "Observation persistence and coverage fencing in discovery_ledger.py. Synthetic ledger tests.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-085",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "providers",
+          "metadata"
+        ],
+        "statement": "Known-video metadata lookup reuses YouTube URL normalization and checks returned video and optional channel identity through a bounded request.",
+        "status": "verified",
+        "source": "source-185",
+        "recorded_at": "2026-11-12",
+        "freshness": "current",
+        "last_verified_at": "2026-11-12",
+        "verified_against": [
+          "source-185"
+        ],
+        "supersedes": null,
+        "scope": "Synthetic tests only. No ingestion, Shorts classification or media acquisition.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 41,
+      "reason": "Video and channel identity checks in youtube_videos.py. Synthetic lookup tests.",
+      "result": {
+        "last_verified_at": "2026-12-23"
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-086",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "recovery",
+          "persistence"
+        ],
+        "statement": "The one-shot scanner retains valid observations from repeated-cursor pages while restarting unsafe pagination without advancing coverage.",
+        "status": "verified",
+        "source": "source-186",
+        "recorded_at": "2026-11-15",
+        "freshness": "current",
+        "last_verified_at": "2026-11-15",
+        "verified_against": [
+          "source-186"
+        ],
+        "supersedes": null,
+        "scope": "Synthetic scanner and ledger regression at the request budget boundary.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 38,
+      "reason": "scanner.py handles scan_cursor_restart_required with partial progress and cleared cursor. Scanner and ledger tests.",
+      "result": {
+        "source": "source-182",
+        "last_verified_at": "2026-12-23",
+        "verified_against": [
+          "source-182",
+          "source-186"
+        ]
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-087",
+        "kind": "fact",
+        "area": "architecture",
+        "tags": [
+          "discovery",
+          "recovery",
+          "release"
+        ],
+        "statement": "PR #56 landed the offline discovery integration on main and passed Ubuntu, Windows and disposable PostgreSQL post-merge CI.",
+        "status": "verified",
+        "source": "source-187",
+        "recorded_at": "2026-11-15",
+        "freshness": "current",
+        "last_verified_at": "2026-11-15",
+        "verified_against": [
+          "source-187",
+          "source-188"
+        ],
+        "supersedes": "fact-083",
+        "scope": "Owner accepted head e3f887d. Merge ad65368 matches the accepted integration tree. Issue #51 remains open and production YouTube ingestion is gated.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 100
+        }
+      },
+      "age_days": 38,
+      "reason": "One merge and its CI under sources 187 and 188.",
+      "result": {
+        "freshness": "historical",
+        "brief": null
+      }
+    },
+    {
+      "type": "records",
+      "original": {
+        "id": "fact-088",
+        "kind": "fact",
+        "area": "roadmap",
+        "tags": [
+          "issue-5",
+          "intake",
+          "historical-closure",
+          "reconciliation"
+        ],
+        "statement": "Issue #5 was closed on October 22, 2026 at 04:08:18 UTC; its closed state was independently reverified on November 18, 2026.",
+        "status": "verified",
+        "source": "source-190",
+        "recorded_at": "2026-11-18",
+        "freshness": "current",
+        "last_verified_at": "2026-11-18",
+        "verified_against": [
+          "source-190",
+          "source-189"
+        ],
+        "supersedes": "fact-028",
+        "scope": "Supersedes the October 18 board snapshot for present issue-5 status. Does not imply closure of issue #7 or #8, production qualification, or new execution authority.",
+        "brief": {
+          "section": "recent_changes",
+          "priority": 99
+        }
+      },
+      "age_days": 35,
+      "reason": "Dated closure and November recheck remain the unique successor to fact-028. No present status inference.",
+      "result": {
+        "freshness": "historical",
+        "brief": null
+      }
+    }
+  ]
+}
