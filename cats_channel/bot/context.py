@@ -39,6 +39,7 @@ def operation_name(event: TelegramObject) -> str:
             "post",
             "submit",
             "probe",
+            "preview",
             "download",
             "publish",
             "pilot_publish",

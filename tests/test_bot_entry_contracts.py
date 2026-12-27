@@ -172,7 +172,7 @@ async def test_default_resolver_fails_closed():
 
 
 @pytest.mark.parametrize(
-    "command", ["/start", "/help", "/probe", "/download", "/publish", "/cancel"]
+    "command", ["/start", "/help", "/preview", "/probe", "/download", "/publish", "/cancel"]
 )
 async def test_recognized_commands_reset_state_and_private_data(command):
     app, bot, session = make_app()

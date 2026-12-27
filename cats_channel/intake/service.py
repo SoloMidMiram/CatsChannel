@@ -89,7 +89,8 @@ class SubmissionIntakeService:
         if placement.mode == "interactive_reply":
             return
         if placement.thread_id is None:
-            if source_provider != "youtube":
+            expected = "telegram" if placement.automatic_telegram else "youtube"
+            if source_provider != expected:
                 raise SubmissionError("source_identity_unresolved")
             return
         try:
@@ -137,6 +138,7 @@ class SubmissionIntakeService:
                 raise IntakeError("intake_superseded")
             request = SubmissionRequest(
                 media=media,
+                automatic_telegram=placement.automatic_telegram,
                 selected_thread_id=(
                     placement.thread_id if placement.mode == "normal_append" else None
                 ),
@@ -236,11 +238,16 @@ class SubmissionIntakeService:
 
     @staticmethod
     def _placement_matches(submission: CatVideoSubmission, placement: IntakePlacement) -> bool:
-        return (
-            submission.thread_id is not None
-            and submission.placement_mode == placement.mode
-            and submission.selected_parent_post_id == placement.selected_parent_post_id
-            and (placement.thread_id is None or submission.thread_id == placement.thread_id)
+        if (
+            submission.thread_id is None
+            or submission.placement_mode != placement.mode
+            or submission.selected_parent_post_id != placement.selected_parent_post_id
+        ):
+            return False
+        if placement.thread_id is not None:
+            return submission.thread_id == placement.thread_id
+        return submission.source_provider == (
+            "telegram" if placement.automatic_telegram else "youtube"
         )
 
     @staticmethod

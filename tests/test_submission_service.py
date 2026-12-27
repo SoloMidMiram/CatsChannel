@@ -582,3 +582,38 @@ async def test_repository_handoff_consumption_is_compare_and_set(database):
             operation="telegram_submission",
         )
     assert stored is not None and stored.submission_id == first.id
+
+
+def test_automatic_sender_and_creator_keys_are_disjoint_and_stable():
+    from dataclasses import replace
+
+    from cats_channel.submissions.service import _telegram_chain_source as source
+
+    media = telegram_media("unique-1")
+    assert source(media, 42).channel_id == source(telegram_media("unique-2"), 42).channel_id
+    assert source(media, 42).channel_id != source(media, 24).channel_id
+
+    def requested(channel=None, name="Same name", id="abcdefghijk"):
+        video = {"video_id": id, "channel_name": name, "correlation": "reply"}
+        if channel is not None:
+            video["channel"] = channel
+        return replace(media, provenance={"adapter": "telegram_native", "requested_video": video})
+
+    uc = "channel/UC" + "a" * 22
+    other = "channel/UC" + "A" * 22
+    assert source(requested(uc), 42).channel_id != source(requested(other), 42).channel_id
+    assert source(requested(uc), 42).channel_id == source(requested(uc, "New name"), 24).channel_id
+    handle = source(requested("@CatDemo"), 42)
+    assert handle.channel_id == source(requested("@catdemo"), 24).channel_id
+    assert handle.channel_id != source(media, 42).channel_id
+    first = source(requested(), 42)
+    assert (
+        first.channel_id != handle.channel_id and first.channel_id != source(media, 42).channel_id
+    )
+    assert first == source(requested(), 42)
+    assert (
+        first.channel_id
+        != source(
+            replace(requested(), file_unique_id="unique-2", source_media_id="unique-2"), 42
+        ).channel_id
+    )

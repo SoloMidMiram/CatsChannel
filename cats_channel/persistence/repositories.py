@@ -408,6 +408,12 @@ class SqlAlchemyThreadRepository:
         models = (
             await self._session.scalars(
                 select(CatThreadModel)
+                .where(
+                    ~(
+                        (CatThreadModel.source_provider == "telegram")
+                        & CatThreadModel.source_channel_id.startswith("auto:")
+                    )
+                )
                 .order_by(CatThreadModel.created_at, CatThreadModel.id)
                 .limit(limit)
             )

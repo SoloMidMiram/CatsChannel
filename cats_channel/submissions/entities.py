@@ -273,6 +273,7 @@ class SubmissionRequest:
     handoff: HandoffClaim | None = None
     authorized_reply_target: ReplyTarget | None = None
     inbound_reference: TelegramMessageRef | None = None
+    automatic_telegram: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.media, (ValidatedLocalMedia, ValidatedTelegramMedia)):
@@ -288,6 +289,14 @@ class SubmissionRequest:
             self.inbound_reference, TelegramMessageRef
         ):
             raise SubmissionError("handoff_invalid")
+        if self.automatic_telegram and (
+            not isinstance(self.media, ValidatedTelegramMedia)
+            or self.authorized_reply_target is not None
+            or self.selected_thread_id is not None
+            or self.handoff is None
+            or self.handoff.binding.actor_id != self.media.reference.chat_id
+        ):
+            raise SubmissionError("source_selection_invalid")
         if isinstance(self.media, ValidatedTelegramMedia):
             if self.inbound_reference is None:
                 object.__setattr__(self, "inbound_reference", self.media.reference)

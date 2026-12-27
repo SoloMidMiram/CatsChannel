@@ -9,6 +9,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from ..async_cleanup import complete_cleanup
 from ..diagnostics import log_failure
 from ..errors import MediaError
+from ..link_caption import link_caption
 from ..publication.errors import DeliveryRejected
 from ..reply_tokens import internal_id
 from .entities import ReviewError
@@ -88,6 +89,9 @@ class ReviewService:
         if submission.validation_evidence.get("validator") == "telegram_metadata":
             caption += "\nValidation: Telegram metadata only; media bytes were not decoded."
         try:
+            details = link_caption(submission, review=True)
+            if details:
+                caption += "\n\n" + details
             reference = await self.transport.send_review(
                 submission, caption=caption, reply_markup=markup
             )

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     telethon_session: Path = Path(".secrets/user")
     telegram_proxy: AnyUrl | None = None
     telegram_downloader_bot: str = "whatsmusicbot"
+    telegram_auto_links: bool = False
+    telegram_auto_review: bool = False
     telegram_response_timeout: int = Field(default=180, ge=10, le=600)
     database_url: SecretStr = SecretStr("sqlite+aiosqlite:///cats_channel.sqlite3")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "WARNING"

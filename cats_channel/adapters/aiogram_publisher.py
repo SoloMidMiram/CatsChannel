@@ -16,6 +16,7 @@ from aiogram.types import (
 
 from ..config import Settings
 from ..library import _enforce_current_policy, _read_manifest
+from ..link_caption import link_caption
 from ..persistence.entities import TelegramMessageRef
 from ..publication.errors import DeliveryRejected
 from ..reply_tokens import validate_reply_token
@@ -135,7 +136,18 @@ class AiogramPublisher:
             else None
         )
         try:
+            if caption is None:
+                caption = link_caption(submission, review=False)
             extra = {"reply_markup": reply_markup} if reply_markup is not None else {}
+            if (
+                caption
+                and submission.media_origin == "telegram_native"
+                and (
+                    submission.provenance.get("media", {}).get("requested_video")
+                    or submission.provenance.get("media", {}).get("sender_display_name")
+                )
+            ):
+                extra["parse_mode"] = "HTML"
             if video:
                 message = await self.bot.send_video(
                     self.destination, payload, caption=caption, reply_parameters=reply, **extra
