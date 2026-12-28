@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -13,11 +13,30 @@ from tempfile import NamedTemporaryFile
 from aiogram import Bot, F, Router
 from aiogram.types import Message
 
+from ..adapters.shorts_metadata import ListingBlocked, ListingUnavailable, resolve_short
+from ..adapters.telegram_link_details import channel_path
 from ..adapters.telegram_links import RelayVideo, direct_link, relay_link
 from ..config import Settings
 from ..errors import MediaError
 
 MARKER = "CatsChannel private video #"
+
+
+def parse_link_message(text: str) -> tuple[str, str | None] | None:
+    """Keep the owner's optional creator hint local to the private bot."""
+    video, separator, creator = text.partition("\n")
+    if not direct_link(video):
+        return None
+    if not separator:
+        return video, None
+    if not creator.isascii() or not creator.isprintable() or len(creator) > 128:
+        return None
+    if creator.startswith("@"):
+        creator = f"https://www.youtube.com/{creator}"
+    channel = channel_path(creator)
+    if not channel or "?" in creator or "#" in creator:
+        return None
+    return video, channel
 
 
 def claim_message(settings: Settings, bot_id: int, message: Message) -> bool:
@@ -69,7 +88,10 @@ class PrivateLinkRelay:
     async def attempt(
         self, message: Message, bot: Bot, gate: asyncio.Lock, lease
     ) -> LinkReceipt | None:
-        text = message.text or ""
+        parsed = parse_link_message(message.text or "")
+        if not parsed:
+            return None
+        text, creator = parsed
         canonical = direct_link(text)
         if (
             not canonical
@@ -95,6 +117,18 @@ class PrivateLinkRelay:
             marker = MARKER + secrets.token_hex(12)
             future = self.pending[marker] = asyncio.get_running_loop().create_future()
             try:
+                catalog = self.settings.telegram_shorts_catalog
+                creators = self.settings.telegram_shorts_creators
+                metadata = None
+                if creators and not catalog:
+                    raise ListingUnavailable
+                if catalog:
+                    metadata = await resolve_short(catalog, canonical[-11:], creators)
+                if creators and not metadata:
+                    await message.answer(
+                        "This video was absent from the configured creators’ recent Shorts. Stopped before relay."
+                    )
+                    return None
                 me = await bot.me()
                 if not me.username:
                     raise MediaError(code="telegram_bot_flow")
@@ -123,11 +157,32 @@ class PrivateLinkRelay:
                     or received.reply_to_message.message_id != message.message_id
                 ):
                     raise MediaError(code="telegram_bot_flow")
-                if result.correlation == "unthreaded":
+                if result.correlation == "unthreaded" and not self.settings.telegram_auto_approve:
                     await message.answer(
                         "The downloader sent a separate video. Check it against your link before approval."
                     )
+                if metadata:
+                    result = replace(
+                        result,
+                        title=metadata.title,
+                        details={
+                            **result.details,
+                            **metadata.counts,
+                            "channel": metadata.channel,
+                            "channel_name": metadata.channel_name,
+                        },
+                    )
+                elif creator and not result.details.get("channel"):
+                    result = replace(result, details={**result.details, "channel": creator})
                 return LinkReceipt(received, result, canonical[-11:])
+            except ListingBlocked:
+                await message.answer(
+                    "YouTube blocked the metadata lookup. Refresh is paused. The link stayed private."
+                )
+            except ListingUnavailable:
+                await message.answer(
+                    "Could not verify the Shorts listing. Stopped before sending the link."
+                )
             except TimeoutError:
                 await message.answer(
                     "Telegram did not confirm the video in time. Check this chat before trying again."

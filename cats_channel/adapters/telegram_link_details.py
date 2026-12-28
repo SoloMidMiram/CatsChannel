@@ -59,7 +59,7 @@ def preview_fields(author: str | None) -> dict:
     return {"channel_name": name}
 
 
-def response_fields(reply, canonical: str) -> dict:
+def response_fields(reply, canonical: str, *, require_match: bool = False) -> dict:
     """Only take explicit figures and channel paths from the relevant video reply."""
     from telethon.tl import types
 
@@ -82,6 +82,8 @@ def response_fields(reply, canonical: str) -> dict:
             matches.add(youtube_url(url))
         except ValueError:
             continue
+    if require_match and matches != {canonical}:
+        raise ValueError("Missing or conflicting video reference")
     if (matches and matches != {canonical}) or (not reply.reply_to_msg_id and not matches):
         return {}
     fields = {}

@@ -11,6 +11,7 @@ from aiogram.types import (
     BufferedInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    LinkPreviewOptions,
     ReplyParameters,
 )
 
@@ -148,7 +149,19 @@ class AiogramPublisher:
                 )
             ):
                 extra["parse_mode"] = "HTML"
-            if video:
+            if (
+                reply_markup is not None
+                and self.settings.review_isolation_mode == "private_pilot"
+                and self.settings.review_channel_id == self.destination
+                and str(self.destination) == self.settings.channel_id
+            ):
+                message = await self.bot.send_message(
+                    self.destination,
+                    text=caption,
+                    link_preview_options=LinkPreviewOptions(is_disabled=True),
+                    **extra,
+                )
+            elif video:
                 message = await self.bot.send_video(
                     self.destination, payload, caption=caption, reply_parameters=reply, **extra
                 )

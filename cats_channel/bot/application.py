@@ -278,6 +278,14 @@ def create_bot_application(
                 review_chat_id=settings.review_channel_id,
                 destination_chat_id=destination,
                 admin_user_id=settings.admin_user_id,
+                auto_approve_ids=(
+                    settings.telegram_auto_approve_ids or {settings.admin_user_id}
+                    if settings.telegram_auto_approve
+                    and settings.telegram_auto_links
+                    and settings.telegram_auto_review
+                    and settings.review_isolation_mode == "private_pilot"
+                    else ()
+                ),
                 rejection_notifier=owned_bot.send_message,
                 logger=app_logger,
             )

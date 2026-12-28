@@ -24,7 +24,7 @@ from ...media import youtube_url
 from ...persistence import TelegramMessageRef
 from ...services.media_service import MediaService
 from ...submissions import ValidatedTelegramMedia, local_media_from_library_item
-from ..auto_links import LinkReceipt, PrivateLinkRelay, direct_link
+from ..auto_links import LinkReceipt, PrivateLinkRelay, parse_link_message
 from ..context import BotOperation
 from ..entry import EntryContractError, ReplyTarget, ReplyTargetResolver, parse_reply_payload
 from ..errors import answer_error_safely, diagnostic_error
@@ -42,17 +42,29 @@ ENTRY_RESOLUTION_SECONDS = 30
 
 
 async def pending_acknowledgement(
-    message, submission_id, review_service, *, routing_note: str | None = None
+    message,
+    submission_id,
+    review_service,
+    *,
+    routing_note: str | None = None,
+    automatic_actor_id=None,
 ):
     text = f"Accepted as pending submission {submission_id}."
     if review_service is not None:
         try:
-            review = await review_service.enqueue(submission_id)
-            text += (
-                " Sent for review."
-                if review.delivery_state == "confirmed"
-                else " Review delivery needs attention; your submission is saved."
+            review = await review_service.enqueue(
+                submission_id, automatic_actor_id=automatic_actor_id
             )
+            if review.decision_action == "auto_approve":
+                text = (
+                    "Automatically approved and published."
+                    if review.decision_state == "approved"
+                    else "Automatic publication needs attention. Check delivery before resending."
+                )
+            elif review.delivery_state == "confirmed":
+                text += " Sent for review."
+            else:
+                text += " Review delivery needs attention; your submission is saved."
         except Exception as error:  # noqa: BLE001 - committed intake survives review failure
             log_failure(
                 logging.getLogger("cats_channel"),
@@ -302,12 +314,22 @@ def create_post_router(*, auto_links: PrivateLinkRelay | None = None) -> Router:
             else:
                 note = "No channel ID or handle was available. This clip starts a new thread."
         await pending_acknowledgement(
-            message, result.submission_id, review_service, routing_note=note
+            message,
+            result.submission_id,
+            review_service,
+            routing_note=note,
+            automatic_actor_id=(
+                message.from_user.id
+                if placement.automatic_telegram and result.disposition == "created"
+                else None
+            ),
         )
 
     if auto_links is not None:
 
-        @router.message(F.text, ~F.text.startswith("/"), lambda m: bool(direct_link(m.text or "")))
+        @router.message(
+            F.text, ~F.text.startswith("/"), lambda m: bool(parse_link_message(m.text or ""))
+        )
         async def automatic_link(
             message: Message,
             bot: Bot,

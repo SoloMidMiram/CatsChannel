@@ -104,7 +104,7 @@ async def test_metadata_policy_rejects_without_network(changes):
 
 
 def no_download_session():
-    from aiogram.methods import GetFile, SendVideo
+    from aiogram.methods import GetFile, SendMessage, SendVideo
     from test_aiogram_publisher import PublishingSession
 
     class NoDownloadSession(PublishingSession):
@@ -113,8 +113,10 @@ def no_download_session():
         async def make_request(self, bot, method, timeout=None):
             assert not isinstance(method, GetFile)
             result = await super().make_request(bot, method, timeout)
-            if isinstance(method, SendVideo):
+            if isinstance(method, (SendVideo, SendMessage)):
                 self.next_id += 1
+                if isinstance(method, SendVideo):
+                    self.last_video_id = self.next_id
                 return result.model_copy(
                     update={
                         "message_id": self.next_id,
@@ -346,7 +348,109 @@ async def test_bare_link_pending_review_with_metadata(
         await client.session.close()
 
 
-async def test_auto_chains_through_review_and_publication(chain_database, monkeypatch, tmp_path):
+@pytest.mark.parametrize("decision", ["approve", "reject", "automatic", "excluded", "separate"])
+async def test_shared_private_pilot_only_sends_video_after_approval(
+    chain_database, tmp_path, decision
+):
+    from datetime import UTC, datetime
+
+    from aiogram import Bot
+    from aiogram.methods import EditMessageText, SendMessage, SendVideo
+    from aiogram.types import CallbackQuery, Chat, Message, Update, User
+    from test_bot_submission_intake import message_update
+    from test_publication import DESTINATION
+
+    from cats_channel.bot.application import create_bot_application
+
+    session = no_download_session()
+    client = Bot("123456:TEST_TOKEN", session=session)
+    cfg = Settings(
+        _env_file=None,
+        bot_token="123456:TEST_TOKEN",
+        admin_user_id=42,
+        channel_id=str(DESTINATION),
+        review_channel_id=-100456 if decision == "separate" else DESTINATION,
+        review_isolation_mode="separate" if decision == "separate" else "private_pilot",
+        telegram_auto_approve=decision in {"automatic", "excluded", "separate"},
+        telegram_auto_approve_ids=[99] if decision == "excluded" else [],
+        telegram_auto_links=True,
+        telegram_auto_review=True,
+        telethon_session=tmp_path / "session",
+    )
+    app = create_bot_application(
+        cfg, bot=client, persistence_unit_of_work=chain_database.unit_of_work
+    )
+    try:
+        await app.dispatcher.feed_update(client, message_update(update_id=1, video=incoming()))
+        cards = [
+            m for m in session.methods if isinstance(m, SendMessage) and m.chat_id == DESTINATION
+        ]
+        if decision == "separate":
+            previews = [m for m in session.methods if isinstance(m, SendVideo)]
+            assert len(previews) == 1 and previews[0].chat_id == cfg.review_channel_id
+            assert previews[0].reply_markup and not cards
+            return
+        async with chain_database.unit_of_work() as uow:
+            ref = await uow.projections.get_by_reference(TelegramMessageRef(42, 1))
+            review = await uow.reviews.for_submission(ref.submission_id, DESTINATION)
+        if decision == "automatic":
+            assert not cards and review.message_id is None
+            assert review.decision_state == "approved" and review.publication_id
+            assert review.decision_action == "auto_approve" and review.reviewer_id == 42
+            assert review.reviewed_at
+            service = app.dispatcher.workflow_data["review_service"]
+            await service.enqueue(ref.submission_id, automatic_actor_id=42)
+            await service.enqueue(ref.submission_id)
+            assert len([m for m in session.methods if isinstance(m, SendVideo)]) == 1
+            assert not any(
+                isinstance(m, SendMessage) and m.chat_id == DESTINATION for m in session.methods
+            )
+            return
+        assert len(cards) == 1 and cards[0].link_preview_options.is_disabled
+        assert not any(isinstance(m, SendVideo) for m in session.methods)
+        if decision == "excluded":
+            assert review.decision_state == "pending"
+            # A change in the owner's eligibility must leave an existing card alone.
+            service = app.dispatcher.workflow_data["review_service"]
+            service.auto_approve_ids = frozenset({42})
+            saved = await service.enqueue(ref.submission_id, automatic_actor_id=42)
+            assert saved == review
+            assert not any(isinstance(m, SendVideo) for m in session.methods)
+            return
+        buttons = cards[0].reply_markup.inline_keyboard[0]
+        action = buttons[0 if decision == "approve" else 1]
+        for number in (2, 3):
+            update = Update(
+                update_id=number,
+                callback_query=CallbackQuery(
+                    id=str(number),
+                    from_user=User(id=42, is_bot=False, first_name="Owner"),
+                    chat_instance="pilot",
+                    data=action.callback_data,
+                    message=Message(
+                        message_id=review.message_id,
+                        date=datetime.now(UTC),
+                        chat=Chat(id=DESTINATION, type="channel"),
+                        text=cards[0].text,
+                    ),
+                ),
+            )
+            await app.dispatcher.feed_update(client, update)
+        videos = [m for m in session.methods if isinstance(m, SendVideo)]
+        assert len(videos) == (1 if decision == "approve" else 0)
+        edits = [m for m in session.methods if isinstance(m, EditMessageText)]
+        assert edits and all(
+            m.message_id == review.message_id and not m.reply_markup for m in edits
+        )
+        assert edits[0].text.startswith("Approved" if decision == "approve" else "Rejected")
+    finally:
+        await client.session.close()
+
+
+@pytest.mark.parametrize("auto_approve", [False, True])
+async def test_auto_chains_through_review_and_publication(
+    chain_database, monkeypatch, tmp_path, auto_approve
+):
     """Exercise real dispatcher, database, review, post graph and Telegram reply parameters."""
     from aiogram import Bot
     from aiogram.methods import SendVideo
@@ -365,6 +469,9 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
         admin_user_id=42,
         channel_id=str(DESTINATION),
         review_channel_id=-100456,
+        review_isolation_mode="private_pilot" if auto_approve else "separate",
+        telegram_auto_approve=auto_approve,
+        telegram_auto_approve_ids=[42],
         telegram_auto_links=True,
         telegram_auto_review=True,
         telethon_session=tmp_path / "session",
@@ -373,6 +480,7 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
 
     async def relay(_cfg, _bot, _name, _text, _date, marker, current):
         assert await current()
+        assert _text == f"https://youtube.com/shorts/{n:011d}"
         receipt = message_update(update_id=mid + 1, caption=marker, video=clip)
         receipt = receipt.model_copy(
             update={
@@ -385,6 +493,24 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
             details["channel"] = channel
         return RelayVideo(30_000_000, "reply", "A clip", details)
 
+    import json
+
+    catalog = tmp_path / "shorts.jsonl"
+    catalog.write_text(
+        "".join(
+            json.dumps(
+                {
+                    "id": f"{number:011d}",
+                    "playlist_channel_id": "UC" + creator * 22,
+                    "playlist_channel": "Same name",
+                    "title": f"Short {number}#cats",
+                }
+            )
+            + "\n"
+            for number, creator in [(14, "A"), (15, "B"), (16, "A"), (17, "B")]
+        )
+    )
+    cfg.telegram_shorts_catalog = catalog
     monkeypatch.setattr("cats_channel.bot.auto_links.relay_link", relay)
     service = app.dispatcher.workflow_data["review_service"]
     private = {}
@@ -406,6 +532,12 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
                 ("@catvideos", 1, None),
                 ("upload", 1, 1),
                 ("upload", 6, None),
+                (None, 8, None),
+                (None, 12, None),
+                (None, None, None),
+                (None, None, None),
+                (None, 14, None),
+                (None, 15, None),
             ]
         ):
             mid = 10 * n + 1
@@ -413,7 +545,12 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
             if channel == "upload":
                 event = message_update(update_id=mid, video=clip)
             else:
-                event = message_update(update_id=mid, text=f"https://youtube.com/shorts/{n:011d}")
+                text = f"https://youtube.com/shorts/{n:011d}"
+                if n == 12:
+                    text += "\n@PawCats"
+                if n == 13:
+                    text += "\nhttps://www.youtube.com/@pawcats/shorts"
+                event = message_update(update_id=mid, text=text)
             if reply is not None:
                 event = event.model_copy(
                     update={
@@ -429,8 +566,15 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
                 assert projection
                 submission = await uow.submissions.get(projection.submission_id)
                 review = await uow.reviews.for_submission(submission.id, -100456)
-                assert review.decision_state == "pending" and review.delivery_state == "confirmed"
-                assert await uow.threads.get_post_for_submission(submission.id) is None
+                automatic = auto_approve and reply is None
+                if automatic:
+                    assert review.decision_state == "approved" and review.message_id is None
+                    assert review.decision_action == "auto_approve"
+                else:
+                    assert (
+                        review.decision_state == "pending" and review.delivery_state == "confirmed"
+                    )
+                    assert await uow.threads.get_post_for_submission(submission.id) is None
                 assert submission.source_provider == "telegram"
                 assert submission.source_identity_status != "verified"
                 threads[n] = submission.thread_id
@@ -439,24 +583,32 @@ async def test_auto_chains_through_review_and_publication(chain_database, monkey
                 else:
                     assert threads[n] == threads[parent]
             private[n] = message_update(update_id=ref.message_id, video=clip).message
-            before = [m for m in session.methods if isinstance(m, SendVideo)]
-            assert len(before) == 2 * n + 1 and before[-1].reply_parameters is None
-            result = await service.approve(
-                review.id,
-                review.version,
-                actor_id=42,
-                chat_id=-100456,
-                message_id=review.message_id,
+            if not automatic:
+                before = [m for m in session.methods if isinstance(m, SendVideo)]
+                assert before[-1].chat_id == -100456 and before[-1].reply_parameters is None
+                result = await service.approve(
+                    review.id,
+                    review.version,
+                    actor_id=42,
+                    chat_id=-100456,
+                    message_id=review.message_id,
+                )
+                assert result.decision_state == "approved"
+            assert (
+                sum(isinstance(m, SendVideo) and m.chat_id == DESTINATION for m in session.methods)
+                == n + 1
             )
-            assert result.decision_state == "approved"
             post = [m for m in session.methods if isinstance(m, SendVideo)][-1]
             assert post.chat_id == DESTINATION and post.video == clip.file_id
+            if n >= 14:
+                assert f">Short {n}</a> #cats" in post.caption
+                assert "/channel/UC" in post.caption
             if parent is None:
                 assert post.reply_parameters is None
             else:
                 assert post.reply_parameters.message_id == sends[parent]
                 assert post.reply_parameters.allow_sending_without_reply is False
-            sends[n] = session.next_id
+            sends[n] = session.last_video_id
         async with db.unit_of_work() as uow:
             assert not await uow.threads.list_sources()
     finally:

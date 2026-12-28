@@ -594,8 +594,17 @@ async def test_auto_link_failure_never_falls_back(bot_and_session, monkeypatch, 
 )
 def test_direct_auto_url_rejects_nonvideo_or_ambiguous_input(value):
     from cats_channel.adapters.telegram_links import direct_link
+    from cats_channel.bot.auto_links import parse_link_message
 
     assert direct_link(value) is None
+    assert parse_link_message(value) is None
+
+
+@pytest.mark.parametrize("hint", ["", "@a/b", "@cats\n@dogs", "https://youtube.com.evil/@cats"])
+def test_creator_hint_requires_exactly_one_channel(hint):
+    from cats_channel.bot.auto_links import parse_link_message
+
+    assert parse_link_message(f"https://youtu.be/abcd1234567\n{hint}") is None
 
 
 async def test_auto_disabled_ignores_bare_link(bot_and_session, monkeypatch):
@@ -608,3 +617,29 @@ async def test_auto_disabled_ignores_bare_link(bot_and_session, monkeypatch):
     attempt.assert_not_called()
     service.acquire_async.assert_not_called()
     assert not session.methods
+
+
+async def test_catalog_block_never_relays_or_downloads(bot_and_session, monkeypatch, tmp_path):
+    from cats_channel.adapters.shorts_metadata import ListingBlocked
+
+    bot, session = bot_and_session
+    path = tmp_path / "shorts.jsonl"
+    path.write_bytes(b"")
+    cfg = settings(
+        telegram_auto_links=True,
+        telegram_auto_approve=True,
+        telegram_shorts_catalog=path,
+        telegram_shorts_creators=["UC" + "B" * 22, "UC" + "C" * 22],
+        telethon_session=tmp_path / "session",
+    )
+    service = AsyncMock()
+    app = create_bot_application(cfg, media_service=service)
+    relay = AsyncMock()
+    listing = AsyncMock(side_effect=ListingBlocked)
+    monkeypatch.setattr("cats_channel.adapters.shorts_metadata._listing", listing)
+    monkeypatch.setattr("cats_channel.bot.auto_links.relay_link", relay)
+    await app.dispatcher.feed_update(bot, update("https://youtube.com/shorts/abcd1234567"))
+    listing.assert_awaited_once()
+    relay.assert_not_awaited()
+    service.acquire_async.assert_not_called()
+    assert "paused" in sent_texts(session)[-1]

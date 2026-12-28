@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import AnyHttpUrl, AnyUrl, Field, SecretStr, field_validator
@@ -39,7 +39,15 @@ class Settings(BaseSettings):
     telegram_proxy: AnyUrl | None = None
     telegram_downloader_bot: str = "whatsmusicbot"
     telegram_auto_links: bool = False
+    telegram_shorts_catalog: Path | None = None
+    telegram_shorts_creators: tuple[
+        Annotated[str, Field(pattern=r"^UC[A-Za-z0-9_-]{22}$")], ...
+    ] = Field(default=(), max_length=2)
     telegram_auto_review: bool = False
+    telegram_auto_approve: bool = False
+    telegram_auto_approve_ids: frozenset[Annotated[int, Field(strict=True, gt=0)]] = Field(
+        default_factory=frozenset, repr=False
+    )
     telegram_response_timeout: int = Field(default=180, ge=10, le=600)
     database_url: SecretStr = SecretStr("sqlite+aiosqlite:///cats_channel.sqlite3")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "WARNING"
@@ -47,6 +55,13 @@ class Settings(BaseSettings):
     @property
     def effective_bot_api_proxy(self) -> AnyUrl | None:
         return self.bot_api_proxy if self.bot_api_proxy_enabled else None
+
+    @field_validator("telegram_shorts_creators")
+    @classmethod
+    def unique_short_creators(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(value)) != len(value):
+            raise ValueError("Duplicate Shorts creator")
+        return value
 
     @field_validator("review_channel_id")
     @classmethod

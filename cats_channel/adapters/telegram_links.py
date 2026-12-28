@@ -111,7 +111,16 @@ async def _request(client, settings: Settings, bot_id: int, canonical: str):
                 result = inspect_document(media.document, settings)
                 if isinstance(result, str):
                     break
-                return result, reply.reply_to_msg_id is None, response_fields(reply, canonical)
+                unthreaded = reply.reply_to_msg_id is None
+                try:
+                    fields = response_fields(
+                        reply,
+                        canonical,
+                        require_match=unthreaded and settings.telegram_auto_approve,
+                    )
+                except ValueError:
+                    break
+                return result, unthreaded, fields
             if (
                 reply.reply_markup
                 or media

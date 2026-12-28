@@ -8,6 +8,7 @@ from cats_channel.adapters.telegram_link_details import (
     preview_fields,
     response_fields,
 )
+from cats_channel.errors import MediaError
 from cats_channel.link_caption import link_caption
 from cats_channel.submission_provenance import RequestedVideo
 
@@ -90,8 +91,14 @@ def test_channel_identity_and_compact_stats():
     assert response_fields(msg, URL) == {}
     msg.raw_text = URL + "\n👍 120\n3,000 views\n9 comments"
     assert response_fields(msg, URL) == {"likes": 120, "views": 3000, "comments": 9}
+    assert response_fields(msg, URL, require_match=True)["likes"] == 120
     msg.raw_text += " https://youtu.be/01234567890"
     assert response_fields(msg, URL) == {}
+    with pytest.raises(ValueError):
+        response_fields(msg, URL, require_match=True)
+    msg.raw_text = "100 likes"
+    with pytest.raises(ValueError):
+        response_fields(msg, URL, require_match=True)
 
 
 def test_mixed_or_unknown_counts_omitted():
@@ -99,3 +106,47 @@ def test_mixed_or_unknown_counts_omitted():
         reply_to_msg_id=12, entities=[], raw_text="❤️ 54 · Likes: 10 · no views · Comments: disabled"
     )
     assert response_fields(msg, URL) == {}
+
+
+def test_listing_caption_has_separate_hashtags(tmp_path):
+    import json
+
+    from cats_channel.adapters.shorts_metadata import lookup_short
+
+    path = tmp_path / "shorts.jsonl"
+    row = {
+        "id": "abcdefghijk",
+        "playlist_channel_id": "UC" + "A" * 22,
+        "playlist_channel": "Cats & Cats",
+        "title": "Cats & kittens#cat#kitten #fun",
+        "view_count": 0,
+    }
+    path.write_text(json.dumps(row))
+    item = lookup_short(path, row["id"])
+    assert item.channel == "channel/" + row["playlist_channel_id"]
+    assert item.counts == {"views": 0}
+    assert lookup_short(path, "abcdefghijl") is None
+    caption = link_caption(
+        submission(
+            {
+                "requested_video": {
+                    "video_id": row["id"],
+                    "correlation": "reply",
+                    "channel": item.channel,
+                    "channel_name": item.channel_name,
+                    **item.counts,
+                }
+            },
+            item.title,
+        ),
+        review=False,
+    )
+    assert ">Cats &amp; kittens</a> #cat #kitten #fun" in caption
+    assert "Cats &amp; Cats</a>" in caption
+    assert "👁 0" in caption
+    path.write_text(json.dumps(row) + "\n" + json.dumps(row))
+    with pytest.raises(MediaError):
+        lookup_short(path, row["id"])
+    path.write_text(json.dumps(dict(row, channel_id="UC" + "B" * 22)))
+    with pytest.raises(MediaError):
+        lookup_short(path, row["id"])

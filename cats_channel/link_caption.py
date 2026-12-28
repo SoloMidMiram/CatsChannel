@@ -1,5 +1,6 @@
 """Generate bounded HTML captions. No message bodies, uploader handles or arbitrary URLs."""
 
+import re
 import unicodedata
 from html import escape
 
@@ -24,15 +25,25 @@ def short_count(value: int) -> str:
     return str(value)
 
 
+def _caption_link(label: str, url: str, fallback: str) -> str:
+    """Telegram should recognize hashtags independently, including title#tag#tag."""
+    tag = re.search(r"#(?=\w)", label)
+    head = label[: tag.start()].rstrip() if tag else label
+    link = f'<a href="{url}">{escape(head or fallback)}</a>'
+    if tag:
+        tags = re.sub(r"(?<=\S)#(?=\w)", " #", label[tag.start() :])
+        return f"{link} {escape(tags)}"
+    return link
+
+
 def video_lines(request: RequestedVideo, title: str | None) -> list[str]:
-    text = escape(display_text(title) or f"YouTube · {request.video_id}")
-    lines = [f'<a href="https://www.youtube.com/watch?v={request.video_id}">{text}</a>']
+    url = f"https://www.youtube.com/watch?v={request.video_id}"
+    lines = [_caption_link(display_text(title), url, f"YouTube · {request.video_id}")]
     author = display_text(request.channel_name, limit=80)
     if request.channel:
         label = author or (request.channel if request.channel.startswith("@") else "Channel Shorts")
-        lines.append(
-            f'<a href="https://www.youtube.com/{request.channel}/shorts">{escape(label)}</a>'
-        )
+        url = f"https://www.youtube.com/{request.channel}/shorts"
+        lines.append(_caption_link(label, url, "Channel Shorts"))
     elif author:
         lines.append(escape(author))
     counts = [("❤️", request.likes), ("👁", request.views), ("💬", request.comments)]

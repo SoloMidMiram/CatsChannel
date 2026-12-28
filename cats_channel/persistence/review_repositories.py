@@ -65,9 +65,30 @@ class SqlAlchemyReviewRepository:
             .where(
                 ReviewItemModel.id == item.id,
                 ReviewItemModel.delivery_state == "pending",
+                ReviewItemModel.decision_state == "pending",
                 ReviewItemModel.version == item.version,
             )
             .values(delivery_state="sending")
+        )
+        return result.rowcount == 1
+
+    async def claim_auto_approval(self, item, actor_id, now):
+        """Only a fresh, undelivered review can take the automatic path."""
+        result = await self.session.execute(
+            update(ReviewItemModel)
+            .where(
+                ReviewItemModel.id == item.id,
+                ReviewItemModel.delivery_state == "pending",
+                ReviewItemModel.decision_state == "pending",
+                ReviewItemModel.message_id.is_(None),
+                ReviewItemModel.version == item.version,
+            )
+            .values(
+                decision_state="approving",
+                reviewer_id=actor_id,
+                reviewed_at=now,
+                decision_action="auto_approve",
+            )
         )
         return result.rowcount == 1
 

@@ -2,7 +2,7 @@
 
 from aiogram import Router
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from ...diagnostics import log_failure
 from ...review.entities import ReviewError
@@ -55,16 +55,22 @@ def create_review_router(service):
             text = messages.get(result.decision_state, "Review is pending.")
             if result.decision_state in {"approved", "rejected"}:
                 try:
-                    await query.bot.edit_message_caption(
-                        chat_id=result.review_chat_id,
-                        message_id=result.message_id,
-                        caption=(
-                            "Rejected: " + result.rejection_reason + ". Nothing was published."
-                            if result.decision_state == "rejected"
-                            else "Approved. Published to the channel."
-                        ),
-                        reply_markup=None,
+                    status = (
+                        "Rejected: " + result.rejection_reason + ". Nothing was published."
+                        if result.decision_state == "rejected"
+                        else "Approved. Published to the channel."
                     )
+                    if isinstance(query.message, Message) and query.message.text is not None:
+                        await query.bot.edit_message_text(
+                            chat_id=result.review_chat_id, message_id=result.message_id, text=status
+                        )
+                    else:
+                        await query.bot.edit_message_caption(
+                            chat_id=result.review_chat_id,
+                            message_id=result.message_id,
+                            caption=status,
+                            reply_markup=None,
+                        )
                 except Exception as error:  # noqa: BLE001 - markup never changes confirmed media
                     log_failure(
                         logger,
