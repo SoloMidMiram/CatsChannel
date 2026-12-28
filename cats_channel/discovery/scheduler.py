@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from .domain import normalize
 from .scanner import OneShotScanner, ScanReport
 
 _INTERVAL = timedelta(hours=4)
@@ -92,3 +93,86 @@ class OfflineDiscoveryScheduler:
             return tuple(reports)
         finally:
             self._running = False
+
+
+@dataclass(frozen=True)
+class CreatorSlot:
+    index: int
+    scheduled_at: datetime
+    channel_id: str
+
+
+@dataclass(frozen=True)
+class CreatorAttempt:
+    slot: CreatorSlot
+    outcome: str
+    report: ScanReport | None = None
+
+
+class StaggeredDiscoveryScheduler:
+    """One bounded UTC window. The caller drives ticks; there is no internal loop."""
+
+    def __init__(
+        self,
+        scanner: OneShotScanner,
+        *,
+        clock: Callable[[], datetime],
+        first_slot: datetime,
+        channel_ids: tuple[str, ...],
+        deadline: datetime,
+    ):
+        start = _utc(first_slot)
+        end = _utc(deadline)
+        ids = tuple(channel_ids)
+        if (
+            not 1 <= len(ids) <= 9
+            or len(ids) != len(set(ids))
+            or any(not key.startswith("UC") or normalize(key) != key for key in ids)
+        ):
+            raise ValueError("invalid_creator_rotation")
+        if start >= end or end - start > timedelta(days=1) or start.microsecond:
+            raise ValueError("invalid_staggered_window")
+        seconds, remainder = divmod(int(_INTERVAL.total_seconds()), len(ids))
+        if remainder:
+            raise ValueError("non_integral_slot_spacing")
+        self.spacing = timedelta(seconds=seconds)
+        self.slots = tuple(
+            CreatorSlot(index, start + self.spacing * index, ids[index % len(ids)])
+            for index in range(timedelta(days=1) // self.spacing)
+            if start + self.spacing * index < end
+        )
+        self._end = end
+        self._clock = clock
+        self._scanner = scanner
+        self._running = False
+        self._index = 0
+
+    @property
+    def next_slot(self) -> CreatorSlot | None:
+        return self.slots[self._index] if self._index < len(self.slots) else None
+
+    async def run_due(self, *, enabled: bool) -> tuple[CreatorAttempt, ...]:
+        """Consume missed/busy slots, dispatch at most one scan, never advance after expiry."""
+        if not enabled:
+            return ()
+        now = _utc(self._clock())
+        receipts = []
+        while (slot := self.next_slot) and slot.scheduled_at <= now:
+            self._index += 1
+            if now >= self._end or now >= slot.scheduled_at + self.spacing:
+                receipts.append(CreatorAttempt(slot, "missed"))
+                continue
+            if self._running:
+                receipts.append(CreatorAttempt(slot, "busy"))
+                break
+            self._running = True
+            try:
+                cycle = slot.scheduled_at.strftime("stagger-%Y%m%dT%H%M%SZ")
+                report = await self._scanner.scan_one(channel_id=slot.channel_id, cycle=cycle)
+                receipts.append(
+                    CreatorAttempt(slot, report.state if report else "ineligible", report)
+                )
+            finally:
+                self._running = False
+            break
+        return tuple(receipts)

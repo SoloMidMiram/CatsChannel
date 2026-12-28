@@ -17,8 +17,9 @@ _APPLICATION_ID = 0x43415453
 
 
 class FixtureSource:
-    def __init__(self, *, simulate_failure: bool = False):
+    def __init__(self, *, simulate_failure: bool = False, channels: tuple[str, ...] = _CHANNELS):
         self._simulate_failure = simulate_failure
+        self._channels = channels
 
     def allows(self, operator, operation):
         return operator == _OPERATOR and operation == "register"
@@ -27,7 +28,7 @@ class FixtureSource:
         return Resolution(Status.RESOLVED, reference, evidence="synthetic")
 
     async def page(self, entry, cursor, *, limit: int) -> FetchedPage:
-        channel = _CHANNELS.index(entry.channel_id)
+        channel = self._channels.index(entry.channel_id)
         start = int(cursor) if cursor is not None else 0
         if self._simulate_failure and channel == 0 and start >= 10:
             return FetchedPage(PageResult((), "failed", failure=Status.TEMPORARY_FAILURE), 0)

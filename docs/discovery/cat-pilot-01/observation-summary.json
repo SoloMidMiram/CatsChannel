@@ -1,0 +1,440 @@
+{
+  "latest_fixture_statistics": {
+    "UClFN9LShD_Pv0wnSeUKbUZw": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCwmGHKwW6AE_NBQ3CNcO9-A": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCv5R_Lzpu-4PopdHiDaH7-A": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCwcsDWGip6vtiZyCnvDoClQ": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCpLQXR116cLVUa1LRY8KS4w": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UC8P4HIRzjjnxU-MQX0QHLUw": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCF1Rpn0RGyQ3sceOurMBqPA": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCXUuoIv6vtfjGU3KvBK2qyw": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    },
+    "UCTCOnxnWsjYiFByBqTJbLOw": {
+      "views": {
+        "n": 20,
+        "missing": 0,
+        "min": 1000,
+        "median": 1009.5,
+        "mean": 1009.5,
+        "max": 1019
+      },
+      "duration_seconds": {
+        "n": 20,
+        "missing": 0,
+        "min": 30,
+        "median": 30.0,
+        "mean": 30,
+        "max": 30
+      },
+      "engagement_percent": {
+        "n": 20,
+        "missing": 0,
+        "min": 1.4720314033366044,
+        "median": 1.485884465552601,
+        "mean": 1.4859325840261952,
+        "max": 1.5
+      },
+      "views_per_hour": {
+        "n": 20,
+        "missing": 0,
+        "min": 500.0,
+        "median": 504.75,
+        "mean": 504.75,
+        "max": 509.5
+      }
+    }
+  },
+  "cycles": [
+    {
+      "cycle": 0,
+      "checks": 9,
+      "observed": 9,
+      "reserved": 2,
+      "confirmed": 2
+    },
+    {
+      "cycle": 1,
+      "checks": 9,
+      "observed": 9,
+      "reserved": 2,
+      "confirmed": 2
+    },
+    {
+      "cycle": 2,
+      "checks": 9,
+      "observed": 9,
+      "reserved": 2,
+      "confirmed": 2
+    },
+    {
+      "cycle": 3,
+      "checks": 9,
+      "observed": 9,
+      "reserved": 2,
+      "confirmed": 2
+    },
+    {
+      "cycle": 4,
+      "checks": 9,
+      "observed": 9,
+      "reserved": 2,
+      "confirmed": 2
+    },
+    {
+      "cycle": 5,
+      "checks": 9,
+      "observed": 9,
+      "reserved": 2,
+      "confirmed": 2
+    }
+  ],
+  "run_id": "9a3a5457af683609b4f10db92f5e680c",
+  "manifest": {
+    "mode": "offline_only",
+    "creators": [
+      {
+        "handle": "@ThatLittlePuff",
+        "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw"
+      },
+      {
+        "handle": "@OscarsFunnyWorld",
+        "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A"
+      },
+      {
+        "handle": "@ChefCatChangAn666",
+        "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A"
+      },
+      {
+        "handle": "@Kittisaurus",
+        "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ"
+      },
+      {
+        "handle": "@OwlKitty",
+        "channel_id": "UCpLQXR116cLVUa1LRY8KS4w"
+      },
+      {
+        "handle": "@waltersanti",
+        "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw"
+      },
+      {
+        "handle": "@KittyCatsHub",
+        "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA"
+      },
+      {
+        "handle": "@wildcatlife0",
+        "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw"
+      },
+      {
+        "handle": "@Hosico_cat",
+        "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw"
+      }
+    ],
+    "start": "2026-01-01T00:00:00+00:00",
+    "deadline": "2026-01-02T00:00:00+00:00",
+    "spacing_seconds": 1600,
+    "max_entries": 30,
+    "mock_cycle_limit": 2,
+    "mock_total_limit": 12,
+    "live_limit": 0,
+    "size_bytes": 20971520,
+    "duration_seconds": 60,
+    "review": "synthetic_admin",
+    "destination": "fixture_only",
+    "plan_sha256": "bd6be47c0ebb61be608b3a75fbed32324b16335e467103eef8c9a930a2f3e363",
+    "pilot_sha256": "a9abbb2bfd26937b181f7b8254cb08e9d268690cd6fa30831688fca1c4708e0b",
+    "modeled_limits": {
+      "duration_hours": 24,
+      "creators": 9,
+      "max_observations_per_creator": 30,
+      "telegram_reupload": false,
+      "local_media": false,
+      "ffmpeg": false,
+      "payment": false,
+      "acquisition_concurrency": 1
+    },
+    "revision_at_run_with_uncommitted_work": "cc7762c2db6f65f16ab3c00b8fbf27f78f50ee9b"
+  },
+  "stop_reason": "deadline",
+  "live_sends": 0,
+  "live_acquisitions": 0,
+  "external_bytes": 0,
+  "review_required": [],
+  "stop_requested": false,
+  "type": "synthetic, offline, virtual time",
+  "observations": 1080,
+  "distinct_fixture_keys": 180,
+  "worker_cpu_s": 5.633,
+  "worker_elapsed_s": 10.979,
+  "peak_rss_kib": 205568,
+  "db_growth_between_first_and_last_ticks": 847872,
+  "median_ms": {
+    "discovery": 132.775,
+    "ranking": 1.215,
+    "reference_intake": 68.694,
+    "review": 30.213,
+    "approval_and_send": 172.733
+  }
+}

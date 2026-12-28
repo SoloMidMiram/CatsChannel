@@ -60,6 +60,20 @@ class OneShotScanner:
                 reports.append(await self._scan_channel(entry, cycle))
             after = entries[-1].id
 
+    async def scan_one(self, *, channel_id: str, cycle: str) -> ScanReport | None:
+        """Resolve exactly one stable ID. A disabled or missing entry leaves its slot empty."""
+        async with self._uow() as uow:
+            entry = await uow.watchlist.find(channel_id)
+        if (
+            not entry
+            or entry.channel_id != channel_id
+            or not entry.enabled
+            or entry.retired
+            or entry.status != Status.RESOLVED
+        ):
+            return None
+        return await self._scan_channel(entry, cycle)
+
     async def _scan_channel(self, entry: Entry, cycle: str) -> ScanReport:
         configuration = self._configuration
         fingerprint = hashlib.sha256(

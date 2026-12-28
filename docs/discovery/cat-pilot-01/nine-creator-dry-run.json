@@ -1,0 +1,444 @@
+{
+  "mode": "offline_synthetic",
+  "virtual_hours": 24,
+  "creators": 9,
+  "scan_runs": 54,
+  "unique_fixture_ids": 180,
+  "publications": 0,
+  "acquisitions": 0,
+  "external_requests": 0,
+  "slots": [
+    {
+      "creator": "@ThatLittlePuff",
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "cycle": 0,
+      "offset_seconds": 0,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OscarsFunnyWorld",
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "cycle": 0,
+      "offset_seconds": 1600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ChefCatChangAn666",
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "cycle": 0,
+      "offset_seconds": 3200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Kittisaurus",
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "cycle": 0,
+      "offset_seconds": 4800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OwlKitty",
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "cycle": 0,
+      "offset_seconds": 6400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@waltersanti",
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "cycle": 0,
+      "offset_seconds": 8000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@KittyCatsHub",
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "cycle": 0,
+      "offset_seconds": 9600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@wildcatlife0",
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "cycle": 0,
+      "offset_seconds": 11200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Hosico_cat",
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "cycle": 0,
+      "offset_seconds": 12800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ThatLittlePuff",
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "cycle": 1,
+      "offset_seconds": 14400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OscarsFunnyWorld",
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "cycle": 1,
+      "offset_seconds": 16000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ChefCatChangAn666",
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "cycle": 1,
+      "offset_seconds": 17600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Kittisaurus",
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "cycle": 1,
+      "offset_seconds": 19200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OwlKitty",
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "cycle": 1,
+      "offset_seconds": 20800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@waltersanti",
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "cycle": 1,
+      "offset_seconds": 22400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@KittyCatsHub",
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "cycle": 1,
+      "offset_seconds": 24000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@wildcatlife0",
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "cycle": 1,
+      "offset_seconds": 25600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Hosico_cat",
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "cycle": 1,
+      "offset_seconds": 27200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ThatLittlePuff",
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "cycle": 2,
+      "offset_seconds": 28800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OscarsFunnyWorld",
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "cycle": 2,
+      "offset_seconds": 30400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ChefCatChangAn666",
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "cycle": 2,
+      "offset_seconds": 32000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Kittisaurus",
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "cycle": 2,
+      "offset_seconds": 33600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OwlKitty",
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "cycle": 2,
+      "offset_seconds": 35200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@waltersanti",
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "cycle": 2,
+      "offset_seconds": 36800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@KittyCatsHub",
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "cycle": 2,
+      "offset_seconds": 38400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@wildcatlife0",
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "cycle": 2,
+      "offset_seconds": 40000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Hosico_cat",
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "cycle": 2,
+      "offset_seconds": 41600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ThatLittlePuff",
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "cycle": 3,
+      "offset_seconds": 43200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OscarsFunnyWorld",
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "cycle": 3,
+      "offset_seconds": 44800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ChefCatChangAn666",
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "cycle": 3,
+      "offset_seconds": 46400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Kittisaurus",
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "cycle": 3,
+      "offset_seconds": 48000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OwlKitty",
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "cycle": 3,
+      "offset_seconds": 49600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@waltersanti",
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "cycle": 3,
+      "offset_seconds": 51200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@KittyCatsHub",
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "cycle": 3,
+      "offset_seconds": 52800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@wildcatlife0",
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "cycle": 3,
+      "offset_seconds": 54400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Hosico_cat",
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "cycle": 3,
+      "offset_seconds": 56000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ThatLittlePuff",
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "cycle": 4,
+      "offset_seconds": 57600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OscarsFunnyWorld",
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "cycle": 4,
+      "offset_seconds": 59200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ChefCatChangAn666",
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "cycle": 4,
+      "offset_seconds": 60800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Kittisaurus",
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "cycle": 4,
+      "offset_seconds": 62400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OwlKitty",
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "cycle": 4,
+      "offset_seconds": 64000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@waltersanti",
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "cycle": 4,
+      "offset_seconds": 65600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@KittyCatsHub",
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "cycle": 4,
+      "offset_seconds": 67200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@wildcatlife0",
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "cycle": 4,
+      "offset_seconds": 68800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Hosico_cat",
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "cycle": 4,
+      "offset_seconds": 70400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ThatLittlePuff",
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "cycle": 5,
+      "offset_seconds": 72000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OscarsFunnyWorld",
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "cycle": 5,
+      "offset_seconds": 73600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@ChefCatChangAn666",
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "cycle": 5,
+      "offset_seconds": 75200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Kittisaurus",
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "cycle": 5,
+      "offset_seconds": 76800,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@OwlKitty",
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "cycle": 5,
+      "offset_seconds": 78400,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@waltersanti",
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "cycle": 5,
+      "offset_seconds": 80000,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@KittyCatsHub",
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "cycle": 5,
+      "offset_seconds": 81600,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@wildcatlife0",
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "cycle": 5,
+      "offset_seconds": 83200,
+      "items": 20,
+      "state": "completed"
+    },
+    {
+      "creator": "@Hosico_cat",
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "cycle": 5,
+      "offset_seconds": 84800,
+      "items": 20,
+      "state": "completed"
+    }
+  ]
+}

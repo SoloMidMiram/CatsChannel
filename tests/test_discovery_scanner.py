@@ -272,3 +272,19 @@ async def test_cancelled_scan_resumes_durable_cursor_and_isolates_failed_channel
         assert await uow.discovery.coverage(first.id, "youtube") == (None, None)
         assert (await uow.discovery.coverage(second.id, "youtube"))[0] is not None
     assert restarted.next_due == slot + timedelta(hours=4)
+
+
+async def test_targeted_scan_skips_disabled_retired_missing_and_other_creators(chain_database):
+    watchlist, active = await setup(chain_database)
+    second = (await watchlist.register(IDS[1], operator=OPERATOR)).entry
+    third = (await watchlist.register(IDS[2], operator=OPERATOR)).entry
+    await watchlist.set_enabled(second.id, False, operator=OPERATOR)
+    await watchlist.retire(third.id, operator=OPERATOR)
+    provider = Pages(PageResult((), "complete"))
+    runner = scanner(chain_database, provider)
+    for channel in (IDS[1], IDS[2], "UC" + "Z" * 22):
+        assert await runner.scan_one(channel_id=channel, cycle="target") is None
+    assert not provider.cursors
+    report = await runner.scan_one(channel_id=IDS[0], cycle="target")
+    assert report.watchlist_id == active.id and report.state == "completed"
+    assert provider.cursors == [None]
