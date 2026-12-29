@@ -8,23 +8,8 @@
   "approved_start_utc": null,
   "deadline_utc": null,
   "requested_destination": null,
-  "creators": [
-    {
-      "handle": "@ThatLittlePuff",
-      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw"
-    },
-    {
-      "handle": "@Hosico_cat",
-      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw"
-    }
-  ],
   "duration_hours": 24,
-  "interval_hours": 4,
-  "cycle_count": 6,
-  "max_creators": 2,
   "max_shorts_per_creator": 30,
-  "max_publications_per_cycle": 2,
-  "max_publications_total": 12,
   "effective_publications": 0,
   "effective_acquisitions": 0,
   "max_video_bytes": 20971520,
@@ -95,6 +80,24 @@
         "handle": "@Hosico_cat",
         "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw"
       }
-    ]
+    ],
+    "rehearsal": {
+      "send_slots": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        44,
+        47,
+        51
+      ],
+      "cycle_limit": 2,
+      "total_limit": 12
+    }
   }
 }

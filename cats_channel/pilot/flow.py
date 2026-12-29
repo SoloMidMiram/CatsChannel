@@ -12,6 +12,7 @@ from aiogram.types import Video
 from ..adapters.aiogram_publisher import AiogramPublisher
 from ..bot.telegram_media import TelegramHostedMediaAdapter
 from ..intake import IntakePlacement, SubmissionIntakeService
+from ..link_caption import display_text
 from ..persistence import TelegramMessageRef
 from ..publication.service import PublicationService
 from ..reply_chains.service import ReplyChainService
@@ -27,7 +28,7 @@ LIMITS = SimpleNamespace(
 )
 
 
-def caption_check(caption, video_id, creator):
+def caption_check(caption, video_id, creator, title):
     """Match only the two expected anchors; no hashtags inside either label."""
     if not caption:
         raise ValueError("empty_caption")
@@ -38,7 +39,8 @@ def caption_check(caption, video_id, creator):
     ] or any("#" in unescape(label) for _, label in anchors):
         raise ValueError("invalid_caption_links")
     tags = re.findall(r"(?<!\S)#\w+", caption)
-    if tags != ["#cats", "#fun"]:
+    expected = re.findall(r"#\w+", display_text(title))
+    if tags != expected:
         raise ValueError("fixture_hashtags_missing")
     return {"anchors": 2, "hashtags": len(tags)}
 
@@ -68,7 +70,7 @@ class FixtureTelegram:
         clip = self.candidate
         if payload != "reference-" + clip["video_id"] or parse_mode != ParseMode.HTML:
             raise ValueError("invalid_reference")
-        check = caption_check(caption, clip["video_id"], clip["channel_id"])
+        check = caption_check(caption, clip["video_id"], clip["channel_id"], clip["title"])
         parent = reply_parameters.message_id if reply_parameters else None
         if destination == REVIEW:
             if self.card or parent or not kwargs.get("reply_markup"):

@@ -1,5 +1,6 @@
 """Exercise the hosted-reference boundary on private SQLite fixtures."""
 
+import json
 import socket
 from collections import Counter
 
@@ -37,11 +38,15 @@ async def test_rotation_across_restart_and_creator_replies(tmp_path):
     assert all(x["items"] == x["ranked"] == 20 for x in full["slots"])
     assert sum(x["duplicates"] for x in full["slots"]) == 3
     assert len({x["video_id"] for x in full["attempts"]}) == 12
+    positions = [x["slot"] for x in full["attempts"]]
+    assert all(4 <= b - a <= 5 for a, b in zip(positions[::2], positions[1::2]))
+    assert Counter(b - a for a, b in zip(positions, [*positions[1:], 54])) == {5: 8, 4: 2, 3: 2}
     parents = {}
     for attempt in full["attempts"]:
         receipt = attempt["receipt"]
         assert receipt["parent"] == parents.get(attempt["creator"])
-        assert receipt["caption"] == {"anchors": 2, "hashtags": 2}
+        assert receipt["caption"]["anchors"] == 2
+        assert receipt["caption"]["hashtags"] in (0, 1, 2)
         assert receipt["simulated_admin_decision"] == "approved"
         parents[attempt["creator"]] = receipt["message"]
     assert len(parents) == 9
@@ -80,7 +85,7 @@ async def test_stop_deadline_and_failure(tmp_path, monkeypatch):
 
 async def test_budget_and_interrupted_reservation(tmp_path):
     folder = tmp_path / "state"
-    await runner.run(folder, ticks=2)
+    await runner.run(folder, ticks=6)
     clip = next(runner.fixture_candidates(["x"], "handle", "creator", 2))
     with (
         pytest.raises(RuntimeError, match="quota_exhausted"),
@@ -128,10 +133,10 @@ async def test_media_identity_collisions_and_rights_exclusions(tmp_path, monkeyp
             yield dict(row, media_key="one-reference")
 
     monkeypatch.setattr(runner, "fixture_candidates", reused)
-    observed = await runner.run(tmp_path / "reused", ticks=2)
+    observed = await runner.run(tmp_path / "reused", ticks=6)
     assert len(observed["attempts"]) == 1
-    assert observed["slots"][1]["duplicates"] == 20
-    assert observed["slots"][1]["selection"] is None
+    assert observed["slots"][5]["duplicates"] == 20
+    assert observed["slots"][5]["selection"] is None
 
     def denied(*args):
         for row in make(*args):
@@ -152,3 +157,74 @@ async def test_changed_profile_prevents_resume(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="changed_manifest"):
         await runner.run(state, resume=True)
     assert runner.inspect(state)["attempts"] == first["attempts"]
+
+
+async def test_tighter_file_limits(tmp_path, monkeypatch):
+    cfg = json.loads(runner.PROFILE.read_bytes())
+    policy = cfg["nine_creator_discovery"]["rehearsal"]
+    policy.update(cycle_limit=1, total_limit=1)
+    plan = tmp_path / "limits.json"
+    plan.write_text(json.dumps(cfg))
+    monkeypatch.setattr(runner, "PROFILE", plan)
+    report = await runner.run(tmp_path / "limited", ticks=11)
+    assert [a["slot"] for a in report["attempts"]] == [0]
+    assert report["slots"][5]["reason"] == report["slots"][10]["reason"] == "quota"
+    policy["total_limit"] = 0
+    plan.write_text(json.dumps(cfg))
+    assert not (await runner.run(tmp_path / "zero", ticks=1))["attempts"]
+    policy["cycle_limit"] = 3
+    plan.write_text(json.dumps(cfg))
+    with pytest.raises(ValueError, match="unsafe_plan"):
+        runner.manifest()
+
+
+async def test_crash_before_reservation_consumes_only_current_check(tmp_path, monkeypatch):
+    folder = tmp_path / "crash"
+
+    class SimulatedCrash(BaseException):
+        pass
+
+    async def crash(*args, **kwargs):
+        raise SimulatedCrash
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "exercise", crash)
+        with pytest.raises(SimulatedCrash):
+            await runner.run(folder, ticks=1)
+    resumed = await runner.run(folder, resume=True, ticks=5)
+    assert resumed["slots"][0]["state"] == "interrupted"
+    assert resumed["stop_reason"] is None
+    assert [a["slot"] for a in resumed["attempts"]] == [5]
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Cat & <dog>", "Cat &amp; &lt;dog&gt;</a>"),
+        ("Cat#paws#猫", "Cat</a> #paws #猫"),
+        ("#cute #Cats", "YouTube · 00000000019</a> #cute #Cats"),
+        ("Cat #hello & friends", "Cat</a> #hello &amp; friends"),
+    ],
+)
+async def test_real_caption_boundary(tmp_path, monkeypatch, title, expected):
+    from cats_channel.pilot import flow
+
+    generate = runner.fixture_candidates
+
+    def candidates(*args):
+        for row in generate(*args):
+            yield dict(row, title=title)
+
+    seen = []
+    original = flow.caption_check
+
+    def capture(caption, *args):
+        seen.append(caption)
+        return original(caption, *args)
+
+    monkeypatch.setattr(runner, "fixture_candidates", candidates)
+    monkeypatch.setattr(flow, "caption_check", capture)
+    result = await runner.run(tmp_path / "caption", ticks=1)
+    assert result["attempts"][0]["status"] == "confirmed"
+    assert len(seen) == 2 and all(expected in text for text in seen)
+    assert all("#cats #fun" not in text for text in seen)

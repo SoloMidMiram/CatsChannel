@@ -10,6 +10,7 @@ import subprocess
 import time
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 from sqlalchemy.engine import URL
@@ -25,8 +26,6 @@ from .metrics import summarize
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 END = START + timedelta(days=1)
-PER_CYCLE = 2
-TOTAL = 12
 PROFILE = Path(__file__).resolve().parents[2] / "docs/discovery/cat-pilot-01/plan.json"
 
 
@@ -50,6 +49,42 @@ def manifest():
     raw = PROFILE.read_bytes()
     data = json.loads(raw)
     profile = data["nine_creator_discovery"]
+    simulation = profile["rehearsal"]
+    slots = simulation["send_slots"]
+    per_cycle = simulation["cycle_limit"]
+    total = simulation["total_limit"]
+    if (
+        type(per_cycle) is not int
+        or not 0 <= per_cycle <= 2
+        or type(total) is not int
+        or not 0 <= total <= 12
+        or not isinstance(slots, list)
+        or any(type(i) is not int or not 0 <= i < 54 for i in slots)
+        or slots != sorted(set(slots))
+        or any(b - a < (4 if a // 9 == b // 9 else 3) for a, b in pairwise(slots))
+        or any(data[k] != 0 for k in ("effective_publications", "effective_acquisitions"))
+        or profile["creator_count"] != 9
+        or data["duration_hours"] != 24
+        or data["mode"] != "discovery_only_proposed"
+        or data["status"] != "BLOCKED"
+        or data["max_shorts_per_creator"] != 30
+        or data["max_video_bytes"] != 20 * 1024**2
+        or data["max_duration_seconds"] != 60
+        or data["acquisition_concurrency"] != 1
+        or data["require_hosted_telegram_reference"] is not True
+        or any(
+            data[k] is not False
+            for k in (
+                "ffmpeg",
+                "local_media",
+                "payments",
+                "auto_approve",
+                "retry_ambiguous",
+                "media_downloads_allowed",
+            )
+        )
+    ):
+        raise ValueError("unsafe_plan")
     entries = profile["creators_in_slot_order"]
     rotation = {r["channel_id"]: r["handle"] for r in entries}
     if (
@@ -72,12 +107,13 @@ def manifest():
         "start": START.isoformat(),
         "deadline": END.isoformat(),
         "spacing_seconds": 1600,
-        "max_entries": 30,
-        "mock_cycle_limit": PER_CYCLE,
-        "mock_total_limit": TOTAL,
+        "max_entries": data["max_shorts_per_creator"],
+        "mock_cycle_limit": per_cycle,
+        "mock_send_slots": slots,
+        "mock_total_limit": total,
         "live_limit": 0,
-        "size_bytes": 20 * 1024**2,
-        "duration_seconds": 60,
+        "size_bytes": data["max_video_bytes"],
+        "duration_seconds": data["max_duration_seconds"],
         "review": "synthetic_admin",
         "destination": "fixture_only",
         "revision": _revision(),
@@ -118,6 +154,16 @@ def allowed(row):
     return None
 
 
+TITLES = (
+    "Cat 🐈 & friends#cats#fun",
+    "A quiet morning",
+    "#Кот #猫",
+    "A < B & C #kitten",
+    "Paws#sleepy#猫",
+    "Snack time #food #catlife",
+)
+
+
 def fixture_candidates(ids, creator, channel, index):
     # Synthetic metrics are deliberately independent of the public creators.
     for n, key in enumerate(sorted(set(ids))):
@@ -126,7 +172,7 @@ def fixture_candidates(ids, creator, channel, index):
             "channel_id": channel,
             "creator": creator,
             "slot": index,
-            "title": "Cat 🐈 & friends#cats#fun",
+            "title": TITLES[(index // 9 + index % 9) % len(TITLES)],
             "views": 1000 + n,
             "likes": 12,
             "comments": 3,
@@ -158,10 +204,11 @@ def reserve(conn, clip):
     cycle = clip["slot"] // 9
     with conn:
         conn.execute("begin immediate")
+        cfg = json.loads(conn.execute("select manifest from config").fetchone()[0])
         total, used = conn.execute(
             "select count(*),count(case when cycle=? then 1 end) from sends", (cycle,)
         ).fetchone()
-        if total >= TOTAL or used >= PER_CYCLE:
+        if total >= cfg["mock_total_limit"] or used >= cfg["mock_cycle_limit"]:
             raise RuntimeError("quota_exhausted")
         conn.execute(
             "insert into sends values(?,?,?,?,?,null)",
@@ -259,10 +306,22 @@ def ownership(folder, resume):
             with db:
                 if db.execute("update sends set status='unknown' where status='sending'").rowcount:
                     db.execute("update config set stopped='reconciliation'")
-                if db.execute(
-                    "select 1 from ticks where json_extract(receipt,'$.state')='running'"
-                ).fetchone():
-                    db.execute("update config set stopped=coalesce(stopped,'interrupted')")
+                # Skip unfinished work, retaining dedup keys and any confirmed parent.
+                # A reservation whose outcome is unknown still fences the entire run.
+                pending = db.execute(
+                    "select slot,receipt from ticks where json_extract(receipt,'$.state')='running'"
+                ).fetchall()
+                for index, raw in pending:
+                    tick = json.loads(raw)
+                    action = db.execute(
+                        "select status,receipt from sends where slot=?", (index,)
+                    ).fetchone()
+                    tick.update(state="interrupted", reason="crash_skip")
+                    if action:
+                        tick.update(acquisition="fixture_reference", delivery=action[0])
+                        if action[1]:
+                            tick["stage_ms"].update(json.loads(action[1])["stage_ms"])
+                    db.execute("update ticks set receipt=? where slot=?", (json.dumps(tick), index))
             yield db
 
 
@@ -298,6 +357,11 @@ async def run(folder, *, resume=False, ticks=54, clock=None, simulate_loss=None)
     if type(ticks) is not int or not 1 <= ticks <= 54:
         raise ValueError("bad_tick_count")
     cfg = manifest()
+    eligible_slots = set()
+    for cycle in range(6):
+        group = [i for i in cfg["mock_send_slots"] if i // 9 == cycle]
+        remaining = cfg["mock_total_limit"] - len(eligible_slots)
+        eligible_slots.update(group[: min(remaining, cfg["mock_cycle_limit"])])
     rotation = {item["channel_id"]: item["handle"] for item in cfg["creators"]}
     with ownership(folder, resume) as conn:
         prior = result(conn)
@@ -378,7 +442,7 @@ async def run(folder, *, resume=False, ticks=54, clock=None, simulate_loss=None)
                         not scan
                         or scan.state != "completed"
                         or ids[scan.watchlist_id] != channel
-                        or scan.items > 30
+                        or scan.items > cfg["max_entries"]
                     ):
                         raise RuntimeError("discovery_failed")
                     receipt.update(
@@ -423,9 +487,10 @@ async def run(folder, *, resume=False, ticks=54, clock=None, simulate_loss=None)
                     receipt["stage_ms"]["ranking"] = round(
                         (time.monotonic() - ranking_started) * 1000, 3
                     )
-                    # Shift the two priority positions by two creator IDs per cycle.
-                    if (index % 9 - 2 * (index // 9)) % 9 >= 2:
+                    if index not in cfg["mock_send_slots"]:
                         receipt["reason"] = "rotation"
+                    elif index not in eligible_slots:
+                        receipt["reason"] = "quota"
                     else:
                         for row in ranked:
                             receipt["selection"] = {

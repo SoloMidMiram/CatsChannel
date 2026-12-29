@@ -11,7 +11,7 @@ Use a private working directory, Python 3.11 and the locked project environment.
 The checkout supplies the disabled JSON profile. Each invocation exits after the
 requested steps. Use the same revision and state directory for resume. The manifest
 records the checkout HEAD, pilot module digest, plan digest and virtual window.
-In the recorded run HEAD was the PR #63 base with the candidate changes present.
+The recorded run used the previous PR #64 head with the revisions present locally.
 Use the reviewed PR head for a fresh reproduction.
 
 ```bash
@@ -33,7 +33,7 @@ For an early stop from another terminal use the same command with
 The STOP file is checked before each slot and at adapter boundaries. A stopped
 resume exits 2. A completed resume returns the same receipts. The lock fences
 one private directory on one host. Keep both SQLite files and the lock together.
-An interrupted tick stops progress. A send with a lost acknowledgement consumes
+On resume an interrupted tick is skipped. Confirmed receipts and deduplication keys survive. A send with a lost acknowledgement consumes
 quota and requires reconciliation. Never replay it. Archive the run directory to
 retain the measurements. Rollback consists of stopping the fixture and retiring
 its directory. No daemon, production schema migration or settings change is involved.
@@ -60,8 +60,32 @@ synthetic. Real creator performance and hosted-media availability remain unknown
 | 16:00 | 9 | 2 | 1 | 1 |
 | 20:00 | 9 | 2 | 0 | 2 |
 
-Two creator positions rotate forward by two each cycle. Within a selected
-creator, sort eligible fixtures by descending views per hour, engagement and
+The worker reads zero-based positions and simulated limits from
+`nine_creator_discovery.rehearsal` in [plan.json](plan.json). Every live budget is zero.
+Lowering either rehearsal limit suppresses later opportunities. Every reservation
+also checks the stored limits inside the SQLite transaction. Changing the plan
+invalidates resume.
+
+| Cycle UTC | First simulated send | Second simulated send |
+| --- | --- | --- |
+| 00 | 00:00:00 | 02:13:20 |
+| 04 | 04:26:40 | 06:40:00 |
+| 08 | 08:53:20 | 11:06:40 |
+| 12 | 13:20:00 | 15:33:20 |
+| 16 | 17:46:40 | 19:33:20 |
+| 20 | 20:53:20 | 22:40:00 |
+
+Eight gaps are 133m20s, two are 106m40s and two are 80m including the
+boundary back to midnight. The shorter gaps allow all nine creators a turn
+within six cycles. These are scheduled opportunities. Ineligible items leave gaps.
+
+A separate worker exited abruptly with code 79 after committing the first send
+receipt and before completing the tick. The next invocation recorded an interrupted
+check, kept slot 0 confirmed and continued through slot 5. The only sends were
+slots 0 and 5. This exercise required an explicit resume. Unconfirmed reservations
+still block further sends.
+
+Within a selected creator, sort eligible fixtures by descending views per hour, engagement and
 canonical ID as the final ascending tie-break. Reject missing eligibility,
 correlation, rights, duration, size, metrics or media identity. Three previously
 selected clips were skipped. SQLite deduplicates both video and hosted-media keys.
@@ -70,13 +94,16 @@ approval dispatch. Each synthetic Telegram reference crosses the hosted intake,
 private review, synthetic administrator approval and publication services.
 A separate fake review destination receives a review card. Each simulated target
 send must have the last confirmed parent for its stable creator, or start a root.
-The caption checks verify exactly the video and channel links and two plain hashtags.
-A failed check stops the exercise.
+The caption checks verify exactly the video and channel links. The real formatter
+preserves the title's own tags outside the anchors. Tests cover no tags, inline
+and adjacent tags, tags alone, non-Latin text and escaped markup. No default
+hashtags are appended.
+A failed caption check stops the exercise.
 
-Median discovery took 132.775 ms and ranking 1.215 ms. Median hosted-reference
-intake took 68.694 ms, review 30.213 ms and simulated approval plus send 172.733 ms.
-Summed tick wall time was 10.979 seconds and CPU time 5.633 seconds. The Linux
-process high-water RSS reached 205,568 KiB. Sampled SQLite growth from first to
+Median discovery took 76.834 ms and ranking 1.149 ms. Median hosted-reference
+intake took 31.727 ms, review 13.516 ms and simulated approval plus send 95.413 ms.
+Summed tick wall time was 6.317 seconds and CPU time 4.756 seconds. The Linux
+process high-water RSS reached 205,612 KiB. Sampled SQLite growth from first to
 last tick was 847,872 bytes. These measurements include local fixture overhead.
 There are zero live requests, acquisitions and sends by construction. External
 transfer timing, host network consumption and real delivery latency are unknown.
