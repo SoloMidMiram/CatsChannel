@@ -1,0 +1,18 @@
+{
+  "launch": "BLOCKED",
+  "evidence": "issue-51 written review and separate owner authorization required",
+  "checks": 54,
+  "creators": 9,
+  "max_attempts": 63,
+  "provider_requests": 0,
+  "clock_synchronized": false,
+  "resources": {
+    "rss_peak_kib": 27772,
+    "available_kib": 1918196,
+    "total_kib": 3906212,
+    "swap_used_kib": 2277304,
+    "swap_total_kib": 3145720,
+    "disk_free": 9951600640,
+    "db_bytes": 0
+  }
+}

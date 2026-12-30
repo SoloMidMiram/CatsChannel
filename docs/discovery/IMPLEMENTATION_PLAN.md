@@ -89,3 +89,26 @@ pytest suite runs the historical fixture replay; this gate proves DTO compatibil
 only. Live extraction and the recommended Data API adapter remain unqualified.
 
 The [policy and retention decision](YOUTUBE_API_POLICY_AND_RETENTION.md) gates live API-backed discovery under #51. Keep the #18 resolver, #19 provider and #20 ledger independently reviewable. Scheduling (#21), media acquisition (#22) and link-only review (#52) retain independent acceptance criteria.
+
+## CAT-PILOT-02 restricted qualification
+
+The [rehearsal, export and host evidence](cat-pilot-02/README.md) addresses
+#17 and #21. The [authorization record](cat-pilot-02/CLEARANCE.md) and
+[operator procedure](cat-pilot-02/RUNBOOK.md) keep #51 and #9 open.
+Actual scheduling requires explicit operator approval after policy and host
+acceptance. The metadata worker has no #22 acquisition or delivery transition.
+
+### Revised one-hour candidate
+
+Use the [one-hour checklist](cat-pilot-02/ONE_HOUR.md), [specific #51 request](cat-pilot-02/REQUEST.md)
+and [operator pin](cat-pilot-02/RUNBOOK.md) for all new #17 and #21 reviews. The
+previous day-long rehearsal remains a historical reference. Issue #51, host
+review and explicit approval of the fresh fixed window still gate activation.
+
+### CAT-PILOT-02 · fixed day profile, superseding the one-hour candidate
+
+Use the [day schedule and review checkpoints](cat-pilot-02/DAY.md). Nine 400-second
+slots repeat each hour for 24 hours. The [updated #51 request](cat-pilot-02/REQUEST.md)
+covers the 216-attempt ceiling and repeated observations. The [runbook](cat-pilot-02/RUNBOOK.md)
+requires a fresh proposal and approval records. An existing Telegram process can be
+measured independently. Its process samples do not qualify discovery or publishing.

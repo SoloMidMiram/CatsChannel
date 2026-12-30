@@ -1,0 +1,10 @@
+creator,channel_id,scheduled,started,ok,nonempty,limited_pages,attempts,unique,observations,historical,new_publications,unknown_time,repeats,within_page_duplicates,median_latency_ms,median_age_at_first_detection_s,coverage,coverage_wilson95,viability,rank
+1,UCwmGHKwW6AE_NBQ3CNcO9-A,1,1,1,1,0,1,2,2,1,1,0,0,0,0.224,60.0,1.0,"[0.2065, 1]",fixture_only,1
+2,UCv5R_Lzpu-4PopdHiDaH7-A,1,1,1,1,0,1,2,2,1,1,0,0,0,0.182,60.0,1.0,"[0.2065, 1]",fixture_only,1
+3,UCwcsDWGip6vtiZyCnvDoClQ,1,1,1,1,0,1,2,2,1,1,0,0,0,0.228,60.0,1.0,"[0.2065, 1]",fixture_only,1
+4,UCpLQXR116cLVUa1LRY8KS4w,1,1,1,1,0,1,2,2,1,1,0,0,0,0.199,60.0,1.0,"[0.2065, 1]",fixture_only,1
+5,UC8P4HIRzjjnxU-MQX0QHLUw,1,1,1,1,0,1,2,2,1,1,0,0,0,0.204,60.0,1.0,"[0.2065, 1]",fixture_only,1
+6,UCF1Rpn0RGyQ3sceOurMBqPA,1,1,1,1,0,1,2,2,1,1,0,0,0,0.197,60.0,1.0,"[0.2065, 1]",fixture_only,1
+7,UCXUuoIv6vtfjGU3KvBK2qyw,1,1,1,1,0,1,2,2,1,1,0,0,0,0.185,60.0,1.0,"[0.2065, 1]",fixture_only,1
+8,UCTCOnxnWsjYiFByBqTJbLOw,1,1,1,1,0,1,2,2,1,1,0,0,0,0.211,60.0,1.0,"[0.2065, 1]",fixture_only,1
+0,UClFN9LShD_Pv0wnSeUKbUZw,1,1,1,1,0,1,1,1,1,0,0,0,0,0.276,,1.0,"[0.2065, 1]",fixture_only,9
