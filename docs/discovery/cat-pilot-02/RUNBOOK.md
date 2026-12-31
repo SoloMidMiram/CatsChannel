@@ -43,7 +43,7 @@ install -d -m 0750 -o root -g catsmeta02 /etc/cats-pilot-02
 install -d -m 0700 -o catsmeta02 -g catsmeta02 /var/lib/cats-pilot-02
 cd /opt/cats-pilot-02
 sha256sum --check <<'PIN'
-05c65c7c142f72bfa78302085a220c67038b836324617702ed0af2fd8299c13a  tools/cat_pilot_02.py
+c378f855dc32a0f35e7b299e00ef7a6d0c599979cfea9a4fce995e930468f1f1  tools/cat_pilot_02.py
 66d4ad60c2d97f29a71cd6964985589e787e3d2742fced25a1ae2db769ea148d  docs/discovery/cat-pilot-01/plan.json
 ca969be9adfbddc0a593745da84da0348a4c2baf849daae18806a344708934c4  /usr/bin/python3.11
 PIN

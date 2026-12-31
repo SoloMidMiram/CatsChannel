@@ -22,6 +22,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from statistics import median
 
+RUNTIME = Path("/usr/bin/python3.11")
 ROOT = Path(__file__).resolve().parents[1]
 ROSTER = ROOT / "docs/discovery/cat-pilot-01/plan.json"
 APPROVAL = Path("/etc/cats-pilot-02")
@@ -77,7 +78,7 @@ def plan(start):
         "retries_total": 0,
         "machine": hashlib.sha256(Path("/etc/machine-id").read_bytes()).hexdigest(),
         "scope": "isolated channel metadata only",
-        "python": hashlib.sha256(Path("/usr/bin/python3.11").read_bytes()).hexdigest(),
+        "python": hashlib.sha256(RUNTIME.read_bytes()).hexdigest(),
         "code": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "roster_digest": hashlib.sha256(ROSTER.read_bytes()).hexdigest(),
     }

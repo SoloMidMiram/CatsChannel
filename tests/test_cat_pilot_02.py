@@ -18,6 +18,8 @@ def offline(monkeypatch):
     def fail(*args):
         pytest.fail("network use")
 
+    # Hosted Linux supplies Python through the runner tool cache.
+    monkeypatch.setattr(pilot, "RUNTIME", pilot.Path(sys.executable))
     monkeypatch.setattr(socket.socket, "connect", fail)
 
 
