@@ -119,6 +119,24 @@ def flat_process(payload):
     return proc
 
 
+async def test_listing_reads_multiple_stdout_chunks_to_eof(monkeypatch):
+    payload = {"channel_id": FIRST, "channel": "Cats", "entries": [{"id": VIDEO}]}
+    data = json.dumps(payload).encode()
+    proc = flat_process(payload)
+    proc.stdout = asyncio.StreamReader()
+    proc.stdout.feed_data(data[:12])
+
+    async def finish():
+        await asyncio.sleep(0)
+        proc.stdout.feed_data(data[12:])
+        proc.stdout.feed_eof()
+
+    task = asyncio.create_task(finish())
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    assert (await catalog._listing(FIRST))[0]["id"] == VIDEO
+    await task
+
+
 async def test_real_child_contract_uses_flat_playlist_and_persists_only_metadata(
     tmp_path, monkeypatch
 ):
