@@ -170,7 +170,7 @@ def test_stage_import_and_double_send_fence(worker, monkeypatch):
     import hashlib
 
     from aiogram.methods import SendVideo
-    from aiogram.types import BufferedInputFile
+    from aiogram.types import BufferedInputFile, ReplyParameters
 
     folder = worker.window / "example0000"
     folder.mkdir()
@@ -200,15 +200,22 @@ def test_stage_import_and_double_send_fence(worker, monkeypatch):
         verify_policy=lambda: None,
         play={"width": 10, "height": 10, "duration_seconds": 3},
         meta={"title": "fixture"},
+        expected_parent=1262,
         shot=source,
         vid=folder.name,
     )
     send = AsyncMock(side_effect=TimeoutError)
-    method = SendVideo(chat_id=-100123, video=BufferedInputFile(body, filename="fixture.mp4"))
+    method = SendVideo(
+        chat_id=-100123,
+        video=BufferedInputFile(body, filename="fixture.mp4"),
+        reply_parameters=ReplyParameters(message_id=1262),
+    )
     import asyncio
 
     with pytest.raises(TimeoutError):
         asyncio.run(receipt(send, None, method))
+    assert method.reply_parameters.message_id == 1262
+    assert method.parse_mode == "HTML" and "<a href=" in method.caption
     with pytest.raises(FileExistsError):
         asyncio.run(receipt(send, None, method))
     assert send.await_count == 1
@@ -240,3 +247,52 @@ def test_failed_download_falls_back_and_remaining_slots_continue(worker, monkeyp
     assert worker.release() == 9 and worker.session.index == 7
     assert worker.rejected_download(worker.window / "failed00000")
     assert not (worker.window / "failed00000" / "dispatch-reservation.json").exists()
+
+
+def test_roster_caption_uses_video_link_entity_without_visible_url():
+    from html.parser import HTMLParser
+
+    from tools.roster.captions import roster_caption
+
+    class Capture(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.links = []
+            self.visible = ""
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.links.append(dict(attrs)["href"])
+
+        def handle_data(self, data):
+            self.visible += data
+
+    parser = Capture()
+    parser.feed(roster_caption("Cake & <cat> 😻 #ChefCat", "@ChefCatChangAn666", "PK3pEI4vaNw"))
+    assert parser.visible == "Cake & <cat> 😻 #ChefCat\n@ChefCatChangAn666"
+    assert parser.links == ["https://www.youtube.com/shorts/PK3pEI4vaNw"]
+    with pytest.raises(ValueError):
+        roster_caption("title", '@cats" onclick=', "PK3pEI4vaNw")
+
+
+def test_confirmed_parent_requires_same_creator_confirmed_destination():
+    import sqlite3
+
+    from tools.roster.captions import confirmed_parent
+
+    with sqlite3.connect(":memory:") as db:
+        db.executescript("""
+            create table cat_threads(source_provider text, source_channel_id text, tail_post_id text);
+            create table publications(post_id text, destination_chat_id int, state text);
+            create table telegram_message_refs(post_id text, chat_id int, purpose text, message_id int);
+        """)
+        assert confirmed_parent(db, "creator", -100123) is None
+        db.execute("insert into cat_threads values ('youtube','creator','post')")
+        with pytest.raises(ValueError, match="not confirmed"):
+            confirmed_parent(db, "creator", -100123)
+        db.execute("insert into publications values ('post',-100123,'confirmed')")
+        db.execute("insert into telegram_message_refs values ('post',-100123,'destination',1262)")
+        assert confirmed_parent(db, "creator", -100123) == 1262
+        assert confirmed_parent(db, "another", -100123) is None
+        with pytest.raises(ValueError, match="not confirmed"):
+            confirmed_parent(db, "creator", -100456)

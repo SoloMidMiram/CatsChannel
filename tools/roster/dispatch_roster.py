@@ -14,6 +14,7 @@ import time
 import traceback
 from pathlib import Path
 
+from tools.roster.captions import confirmed_parent, roster_caption
 from tools.roster.runtime import authorize, item_dir, production
 from tools.roster.runtime import state as pilot
 
@@ -106,17 +107,16 @@ class TelegramReceipt:
                 "EditMessageReplyMarkup",
             )
             return await make_request(bot, method)
-        assert method.chat_id == destination and method.reply_parameters is None
+        actual_parent = method.reply_parameters.message_id if method.reply_parameters else None
+        assert method.chat_id == destination and actual_parent == expected_parent
         assert hashlib.sha256(method.video.data).hexdigest() == approval["sha256"]
         verify_policy()
         method.supports_streaming = True
         method.width = play["width"]
         method.height = play["height"]
         method.duration = round(play["duration_seconds"])
-        method.parse_mode = None
-        method.caption = (
-            meta["title"][:140] + "\n" + shot["handle"] + " · https://www.youtube.com/shorts/" + vid
-        )
+        method.parse_mode = "HTML"
+        method.caption = roster_caption(meta["title"], shot["handle"], vid)
 
         stamp = time.monotonic()
         record(
@@ -260,6 +260,7 @@ async def run():
 def main():
     logging.disable(logging.CRITICAL)
     global media, vid, shot, cfg, play, expires, approval, settings, destination, item, meta
+    global expected_parent
     try:
         with (pilot / "delivery.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -351,13 +352,7 @@ def main():
                     ).fetchone()[0]
                     == 0
                 )
-                assert (
-                    db.execute(
-                        "select count(*) from cat_threads where source_channel_id=?",
-                        (shot["channel_id"],),
-                    ).fetchone()[0]
-                    == 0
-                )
+                expected_parent = confirmed_parent(db, shot["channel_id"], destination)
             assert ledger.is_file()
             asyncio.run(run())
     except Exception as x:  # noqa: BLE001 - record only sanitized failure fields
