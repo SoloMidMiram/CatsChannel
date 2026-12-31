@@ -18,6 +18,7 @@ from aiogram.types import (
     Video,
 )
 
+from cats_channel.adapters.telegram_links import RelayVideo
 from cats_channel.bot import create_bot_application
 from cats_channel.bot.entry import ReplyTarget
 from cats_channel.bot.flow import PrivateEntryStates
@@ -111,7 +112,7 @@ def callback_update(thread_id, *, update_id=2):
     )
 
 
-def application(*, resolver=None, logger=None, correlation_id_factory=None):
+def application(*, resolver=None, logger=None, correlation_id_factory=None, config=None):
     session = RecordingSession()
     bot = Bot(TOKEN, session=session)
     intake = AsyncMock()
@@ -122,7 +123,7 @@ def application(*, resolver=None, logger=None, correlation_id_factory=None):
     media = AsyncMock()
     adapter = AsyncMock()
     app = create_bot_application(
-        settings(),
+        config or settings(),
         bot=bot,
         media_service=media,
         intake_service=intake,
@@ -494,3 +495,58 @@ async def test_intake_completion_log_is_allowlisted_and_secret_safe(capsys):
     assert "private-file-id" not in output
     assert "private-unique-id" not in output
     assert thread_id not in output
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_auto_url_uses_only_bound_hosted_pending_intake(tmp_path, monkeypatch, cancel):
+    config = settings().model_copy(
+        update={"telegram_auto_links": True, "telethon_session": tmp_path / "session"}
+    )
+    app, bot, session, intake, media, adapter = application(config=config)
+    thread_id = str(uuid4())
+    intake.list_source_options.return_value = (SourceOption(thread_id, "telegram", "Test source"),)
+    await app.dispatcher.feed_update(bot, message_update(text="/post"))
+    await app.dispatcher.feed_update(bot, callback_update(thread_id))
+    original = message_update(update_id=3, text="https://youtu.be/abcd1234567")
+
+    async def relay(*args):
+        marker = args[-2]
+        if cancel:
+            await app.dispatcher.feed_update(bot, message_update(update_id=4, text="/cancel"))
+        receipt = message_update(
+            update_id=5,
+            caption=marker,
+            video=Video(
+                file_id="test-id",
+                file_unique_id="test-unique",
+                width=360,
+                height=640,
+                duration=15,
+                file_size=12345,
+            ),
+        )
+        receipt = receipt.model_copy(
+            update={
+                "message": receipt.message.model_copy(update={"reply_to_message": original.message})
+            }
+        )
+        await app.dispatcher.feed_update(bot, receipt)
+        return RelayVideo(12345, "reply")
+
+    async def process(**kwargs):
+        item = await kwargs["acquire"]()
+        assert item.file_id == "test-id" and item.source_provider == "telegram"
+        assert kwargs["placement"].thread_id == thread_id
+        assert kwargs["inbound_reference"].message_id == 5
+        return IntakeResult("created", str(uuid4()), str(uuid4()), thread_id, "normal_append")
+
+    attempt = AsyncMock(side_effect=relay)
+    monkeypatch.setattr("cats_channel.bot.auto_links.relay_link", attempt)
+    intake.process.side_effect = process
+    await app.dispatcher.feed_update(bot, original)
+    assert attempt.await_count == 1, [getattr(m, "text", "") for m in session.methods]
+    assert intake.process.await_count == int(not cancel)
+    if not cancel:
+        assert "pending" in session.methods[-1].text
+    media.acquire_async.assert_not_called()
+    adapter.acquire.assert_not_called()

@@ -151,6 +151,20 @@ def test_unrecognized_pilot_mode_is_not_accepted():
         Settings(_env_file=None, review_isolation_mode="anything")
 
 
+@pytest.mark.parametrize("bad_id", [True, -42, 0, "42", 1.5])
+def test_auto_approval_ids_require_positive_telegram_integers(bad_id):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, telegram_auto_approve_ids=[bad_id])
+
+
+def test_automatic_approval_is_opt_in_and_accepts_json_ids(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_AUTO_APPROVE", raising=False)
+    monkeypatch.setenv("TELEGRAM_AUTO_APPROVE_IDS", "[42, 99]")
+    settings = Settings(_env_file=None)
+    assert not settings.telegram_auto_approve
+    assert settings.telegram_auto_approve_ids == {42, 99}
+
+
 def test_legacy_nonpersistent_utility_has_no_implicit_review_destination():
     assert review_destinations(settings()) is None
 
@@ -175,3 +189,19 @@ async def test_invalid_configuration_still_closes_owned_database_resource():
         await app.start_polling()
     assert events == ["database:disposed"]
     assert session.closed and session.methods == []
+
+
+@pytest.mark.parametrize("mode", ["separate", "private_pilot"])
+async def test_private_review_rejects_linked_discussion(mode):
+    bot = readable_bot(public_destination=False)
+    original = bot.get_chat.side_effect
+
+    async def linked(target):
+        chat = await original(target)
+        chat.linked_chat_id = -100999
+        return chat
+
+    bot.get_chat.side_effect = linked
+    with pytest.raises(MediaError):
+        await verify_review_isolation(configured(review_isolation_mode=mode), bot)
+    bot.send_video.assert_not_awaited()

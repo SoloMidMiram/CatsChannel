@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -18,10 +19,12 @@ from aiogram.types import (
 from ...diagnostics import log_failure
 from ...errors import MediaError
 from ...intake import IntakeError, IntakePlacement, SubmissionIntakeService
+from ...link_caption import display_text
 from ...media import youtube_url
 from ...persistence import TelegramMessageRef
 from ...services.media_service import MediaService
-from ...submissions import local_media_from_library_item
+from ...submissions import ValidatedTelegramMedia, local_media_from_library_item
+from ..auto_links import LinkReceipt, PrivateLinkRelay, parse_link_message
 from ..context import BotOperation
 from ..entry import EntryContractError, ReplyTarget, ReplyTargetResolver, parse_reply_payload
 from ..errors import answer_error_safely, diagnostic_error
@@ -32,25 +35,36 @@ from ..flow import (
     PrivateFlowCoordinator,
     read_private_entry,
 )
-from ..telegram_media import TelegramMediaAdapter
+from ..telegram_media import TelegramHostedMediaAdapter, TelegramMediaAdapter
 
-POST_PROMPT = (
-    "Send one Telegram video or YouTube URL. Select a known source for Telegram files. "
-    "Use /cancel to clear it."
-)
+POST_PROMPT = "Send one Telegram video or YouTube URL. Use /cancel to clear this entry."
 ENTRY_RESOLUTION_SECONDS = 30
 
 
-async def pending_acknowledgement(message, submission_id, review_service):
+async def pending_acknowledgement(
+    message,
+    submission_id,
+    review_service,
+    *,
+    routing_note: str | None = None,
+    automatic_actor_id=None,
+):
     text = f"Accepted as pending submission {submission_id}."
     if review_service is not None:
         try:
-            review = await review_service.enqueue(submission_id)
-            text += (
-                " Sent for review."
-                if review.delivery_state == "confirmed"
-                else " Review delivery needs attention; your submission is saved."
+            review = await review_service.enqueue(
+                submission_id, automatic_actor_id=automatic_actor_id
             )
+            if review.decision_action == "auto_approve":
+                text = (
+                    "Automatically approved and published."
+                    if review.decision_state == "approved"
+                    else "Automatic publication needs attention. Check delivery before resending."
+                )
+            elif review.delivery_state == "confirmed":
+                text += " Sent for review."
+            else:
+                text += " Review delivery needs attention; your submission is saved."
         except Exception as error:  # noqa: BLE001 - committed intake survives review failure
             log_failure(
                 logging.getLogger("cats_channel"),
@@ -59,6 +73,8 @@ async def pending_acknowledgement(message, submission_id, review_service):
                 operation="review_enqueue",
             )
             text += " Review delivery needs attention; your submission is saved."
+    if routing_note:
+        text += "\n" + routing_note
     await message.answer(text)
 
 
@@ -84,7 +100,31 @@ def _placement(context: PrivateEntryContext) -> IntakePlacement:
     return IntakePlacement.normal(context.thread_id)
 
 
-def create_post_router() -> Router:
+async def _telegram_placement(
+    message: Message,
+    context: PrivateEntryContext,
+    resolver: ReplyTargetResolver,
+    *,
+    automatic: bool,
+) -> IntakePlacement:
+    if context.parent_post_id is not None:
+        return _placement(context)
+    parent = message.reply_to_message
+    if parent and parent.video:
+        if parent.chat.id != message.chat.id:
+            raise EntryContractError()
+        target = await resolver.resolve_message(
+            TelegramMessageRef(message.chat.id, parent.message_id), actor_id=message.from_user.id
+        )
+        if not isinstance(target, ReplyTarget):
+            raise EntryContractError()
+        return IntakePlacement.interactive(target)
+    if automatic and context.thread_id is None:
+        return IntakePlacement.telegram()
+    return _placement(context)
+
+
+def create_post_router(*, auto_links: PrivateLinkRelay | None = None) -> Router:
     router = Router(name="post_intake")
 
     @router.message(CommandStart(deep_link=True))
@@ -172,6 +212,7 @@ def create_post_router() -> Router:
         flow_coordinator: PrivateFlowCoordinator,
         intake_service: SubmissionIntakeService | None,
         telegram_media_adapter: TelegramMediaAdapter,
+        reply_target_resolver: ReplyTargetResolver,
         bot_operation: BotOperation,
         review_service=None,
         video_lease: FlowLease | None = None,
@@ -181,33 +222,181 @@ def create_post_router() -> Router:
             raise IntakeError("intake_unavailable")
         async with flow_coordinator.continue_current(state, captured=video_lease) as lease:
             bot_operation.outcome = "deferred"
-            context = await lease.admit_video()
+            automatic = auto_links is not None and auto_links.settings.telegram_auto_review
+            context = await lease.admit_video(allow_automatic=automatic)
             if context is None:
                 bot_operation.outcome = "rejected"
                 await message.answer(
                     "Video not accepted: reply entry is unavailable, expired or replaced. Use the reply link again."
                 )
                 return
-            placement = _placement(context)
+            try:
+                placement = await _telegram_placement(
+                    message, context, reply_target_resolver, automatic=automatic
+                )
+            except EntryContractError:
+                bot_operation.outcome = "rejected"
+                await message.answer(
+                    "Reply target unavailable. Reply to an approved video or send the video separately."
+                )
+                return
             await intake_service.require_compatible_provider(placement, "telegram")
-            if not await lease.is_current():
-                raise IntakeError("intake_superseded")
-            reference = TelegramMessageRef(message.chat.id, message.message_id)
-            result = await intake_service.process(
-                actor_id=message.from_user.id,
-                inbound_reference=reference,
-                placement=placement,
-                acquire=lambda: telegram_media_adapter.acquire(bot, message.video, reference),
-                continue_if=lease.is_current,
-                commit_guard=lease.commit_guard,
+            if automatic and review_service is None:
+                raise IntakeError("intake_unavailable")
+            await submit_video(
+                message,
+                bot,
+                lease,
+                placement,
+                intake_service,
+                telegram_media_adapter,
+                bot_operation,
+                review_service,
             )
-            # Preserve replacement state after durable success without claiming
-            # that an already committed submission was cancelled.
-            await lease.clear()
+
+    async def submit_video(
+        message: Message,
+        bot: Bot,
+        lease: FlowLease,
+        placement: IntakePlacement,
+        intake_service: SubmissionIntakeService,
+        telegram_media_adapter: TelegramMediaAdapter,
+        bot_operation: BotOperation,
+        review_service,
+        receipt: LinkReceipt | None = None,
+    ):
+        if not message.video or not message.from_user:
+            raise IntakeError("intake_unavailable")
+
+        async def acquire():
+            media = await telegram_media_adapter.acquire(bot, message.video, reference)
+            if receipt is None:
+                sender = display_text(message.from_user.full_name, limit=80)
+                if sender and isinstance(media, ValidatedTelegramMedia):
+                    return replace(
+                        media, provenance={**media.provenance, "sender_display_name": sender}
+                    )
+                return media
+            return replace(
+                media,
+                metadata=replace(media.metadata, title=receipt.video.title),
+                provenance={
+                    **media.provenance,
+                    "requested_video": {
+                        "video_id": receipt.video_id,
+                        "correlation": receipt.video.correlation,
+                        **receipt.video.details,
+                    },
+                },
+            )
+
+        if not await lease.is_current():
+            raise IntakeError("intake_superseded")
+        reference = TelegramMessageRef(message.chat.id, message.message_id)
+        result = await intake_service.process(
+            actor_id=message.from_user.id,
+            inbound_reference=reference,
+            placement=placement,
+            acquire=acquire,
+            continue_if=lease.is_current,
+            commit_guard=lease.commit_guard,
+        )
+        await lease.clear()
         bot_operation.outcome = f"pending_{result.disposition}"
         bot_operation.disposition = result.disposition
         bot_operation.placement_mode = result.mode
-        await pending_acknowledgement(message, result.submission_id, review_service)
+        note = None
+        if placement.automatic_telegram:
+            if receipt is None:
+                note = "Grouped with your Telegram uploads."
+            elif receipt.video.details.get("channel"):
+                note = "Grouped by YouTube channel."
+            else:
+                note = "No channel ID or handle was available. This clip starts a new thread."
+        await pending_acknowledgement(
+            message,
+            result.submission_id,
+            review_service,
+            routing_note=note,
+            automatic_actor_id=(
+                message.from_user.id
+                if placement.automatic_telegram and result.disposition == "created"
+                else None
+            ),
+        )
+
+    if auto_links is not None:
+
+        @router.message(
+            F.text, ~F.text.startswith("/"), lambda m: bool(parse_link_message(m.text or ""))
+        )
+        async def automatic_link(
+            message: Message,
+            bot: Bot,
+            state: FSMContext,
+            flow_coordinator: PrivateFlowCoordinator,
+            intake_service: SubmissionIntakeService | None,
+            media_gate: asyncio.Lock,
+            reply_target_resolver: ReplyTargetResolver,
+            bot_operation: BotOperation,
+            review_service=None,
+            video_lease: FlowLease | None = None,
+        ) -> None:
+            bot_operation.operation = "telegram_link"
+            async with flow_coordinator.continue_current(state, captured=video_lease) as lease:
+                context = await lease.admit_video(allow_automatic=True)
+                if context is None:
+                    bot_operation.outcome = "superseded"
+                    await message.answer("This entry was replaced or is already handling a video.")
+                    return
+                automatic = auto_links.settings.telegram_auto_review
+                if automatic and (review_service is None or intake_service is None):
+                    await message.answer("Private review is unavailable. Link processing stopped.")
+                    return
+                try:
+                    placement = await _telegram_placement(
+                        message, context, reply_target_resolver, automatic=automatic
+                    )
+                except EntryContractError:
+                    bot_operation.outcome = "rejected"
+                    await message.answer(
+                        "Reply target unavailable. Reply to an approved video or send the link separately."
+                    )
+                    return
+                if placement.thread_id is None and not automatic:
+                    placement = None
+                if placement is not None:
+                    if intake_service is None:
+                        raise IntakeError("intake_unavailable")
+                    await intake_service.require_compatible_provider(placement, "telegram")
+                receipt = await auto_links.attempt(message, bot, media_gate, lease)
+                if receipt is None or not await lease.is_current():
+                    bot_operation.outcome = "no_receipt"
+                    return
+                if placement is None:
+                    bot_operation.outcome = "private_receipt"
+                    await message.answer(
+                        "Video received privately. To submit it, use /post, select a Telegram source and resend the video."
+                    )
+                    return
+                await submit_video(
+                    receipt.message,
+                    bot,
+                    lease,
+                    placement,
+                    intake_service,
+                    TelegramHostedMediaAdapter(auto_links.settings),
+                    bot_operation,
+                    review_service,
+                    receipt,
+                )
+
+        @router.message(PrivateEntryStates.reply_entry, F.text, ~F.text.startswith("/"))
+        async def invalid_link(message: Message):
+            await message.answer("Send a single direct YouTube video link or Telegram video.")
+
+        # Invalid or forwarded input must never fall through to direct acquisition.
+        return router
 
     @router.message(PrivateEntryStates.reply_entry, F.text, ~F.text.startswith("/"))
     async def intake_youtube_url(

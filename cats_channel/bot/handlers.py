@@ -10,6 +10,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import FSInputFile, Message
 
+from ..adapters.telegram_preview import check_preview, short_id
 from ..config import Settings
 from ..diagnostics import log_failure
 from ..errors import MediaError
@@ -19,12 +20,14 @@ from ..publication.errors import PublicationError
 from ..reply_chains.errors import ReplyChainError
 from ..services.media_service import MediaService
 from ..submissions import SubmissionError
+from .auto_links import PrivateLinkRelay
 from .context import BotOperation, BotOperationRegistry
 from .errors import answer_error_safely, contain_unexpected_bot_error, diagnostic_error
 from .routers import create_post_router
 from .routers.pilot import create_pilot_router
 
 HELP_TEXT = (
+    "/preview SHORT_URL — inspect Telegram video references only, without downloading\n"
     "/post — submit a video or YouTube URL for a pending channel post\n"
     "/pilot_publish SUBMISSION_ID — explicitly approve one pending submission for delivery\n"
     "/probe URL — metadata only\n"
@@ -120,17 +123,55 @@ def create_admin_router(settings: Settings, operation_registry: BotOperationRegi
             return True
         return await contain_unexpected_bot_error(event, logger, operation)
 
+    help_text = HELP_TEXT
+    if settings.telegram_auto_links:
+        help_text = (
+            "Paste a YouTube video link here. If Telegram has no video, your account "
+            f"automatically sends the link once to @{settings.telegram_downloader_bot}.\n"
+            + HELP_TEXT
+        )
+
+    if settings.telegram_auto_links and settings.telegram_auto_review:
+        help_text = (
+            "Paste a link or send a video for review. Links group by channel, uploads by sender. Use Reply to choose an exact published parent.\n"
+            + help_text
+        )
+
     @router.message(CommandStart(deep_link=False))
     async def start_message(message: Message) -> None:
-        await message.answer(HELP_TEXT)
+        await message.answer(help_text)
 
     @router.message(Command("help"))
     async def help_message(message: Message) -> None:
-        await message.answer(HELP_TEXT)
+        await message.answer(help_text)
 
     @router.message(Command("cancel"))
     async def cancel_entry(message: Message) -> None:
         await message.answer("Cancelled.")
+
+    @router.message(Command("preview"))
+    async def preview(message: Message, bot: Bot, media_gate: asyncio.Lock) -> None:
+        text = message.text or ""
+        parts = text.split()
+        if (
+            len(parts) != 2
+            or not short_id(parts[1])
+            or message.forward_origin
+            or message.via_bot
+            or message.edit_date
+        ):
+            await message.answer("Use /preview followed by one direct YouTube Shorts link.")
+            return
+        if media_gate.locked():
+            await message.answer("Another media check is running. Please wait.")
+            return
+        async with media_gate:
+            me = await bot.me()
+            if not me.username:
+                await message.answer("Cannot identify this bot. Preview check stopped.")
+                return
+            result = await check_preview(settings, bot.id, me.username, text, message.date)
+        await message.answer(result)
 
     @router.message(Command("probe", "download"))
     async def media_command(
@@ -262,5 +303,9 @@ def create_admin_router(settings: Settings, operation_registry: BotOperationRegi
             return
         await message.answer("Published to the configured channel.")
 
-    router.include_router(create_post_router())
+    relay = PrivateLinkRelay(settings)
+    relay.install(router)
+    router.include_router(
+        create_post_router(auto_links=relay if settings.telegram_auto_links else None)
+    )
     return router

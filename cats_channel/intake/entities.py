@@ -14,8 +14,13 @@ class IntakePlacement:
     mode: PlacementMode
     thread_id: str | None = None
     selected_parent_post_id: str | None = None
+    automatic_telegram: bool = False
 
     def __post_init__(self) -> None:
+        if self.automatic_telegram and (self.mode != "normal_append" or self.thread_id is not None):
+            raise ValueError(
+                "Automatic Telegram placement cannot override a selected source or reply"
+            )
         if self.mode == "normal_append":
             if self.selected_parent_post_id is not None:
                 raise ValueError("Normal intake cannot select an exact parent")
@@ -32,6 +37,10 @@ class IntakePlacement:
     @classmethod
     def normal(cls, thread_id: str | None = None) -> IntakePlacement:
         return cls("normal_append", thread_id=thread_id)
+
+    @classmethod
+    def telegram(cls) -> IntakePlacement:
+        return cls("normal_append", automatic_telegram=True)
 
     @classmethod
     def interactive(cls, target: ReplyTarget) -> IntakePlacement:

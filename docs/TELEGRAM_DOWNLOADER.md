@@ -117,6 +117,40 @@ JSON yourself only when you intentionally want a review artifact.
 Before using the automation, make sure you have completed any initial manual
 `/start` or onboarding with @whatsmusicbot and that sending a link produces video.
 
+## One private Telegram preview check
+
+Run the bot with the `userbot` extra and sign in to Telethon as the admin. After
+restarting the bot, verify that /help lists /preview. In the private admin chat,
+send `/preview https://www.youtube.com/shorts/VIDEO_ID` as one message with a
+real 11-character video ID. Leave the client’s link preview enabled. Use a
+direct, original message. This command clears an active private intake prompt.
+
+The Bot API command is matched to its outgoing copy in the admin’s Telethon
+session. Only the current bot's private dialog is inspected. Allow up to eight
+seconds for an existing pending preview to settle. The signed-in account must
+match the admin, and the original command must be unambiguous and unprotected.
+
+The command compares the preview URL with the requested video ID and inspects
+the Telegram document even when the preview also contains an embedded player.
+The results describe a single observation:
+
+- `video_reference`: Telegram supplied a matching MP4 or WebM document with a
+  nonempty file reference, access hash and ordinary video attributes. The size
+  and duration must be positive and within 45 MiB and 180 seconds, or lower
+  configured limits. This confirms metadata only. Telegram can expire a
+  reference, and the attachment may be shorter than the source.
+- `reference_missing`: a video document lacks a usable identifier or reference.
+- `preview_only`: a thumbnail, player or other preview without an eligible video
+  document. Stop here. A missing, pending, changed or mismatched preview also
+  stops the check.
+
+The command inspects existing Telegram metadata only. It never requests a
+fresh preview or follows a web address. It makes no file transfer, external
+downloader request, intake, review, publication or library write. The only bot
+reply is a text status. No file references or access hashes are logged or sent.
+Telegram controls link preview generation when a sender pastes a URL. An
+administrator must separately authorize any use of an attachment in another chat.
+
 ## First download
 
 ```bash

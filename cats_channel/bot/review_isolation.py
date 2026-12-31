@@ -51,7 +51,11 @@ async def verify_review_isolation(settings, bot):
 def require_review_channel(chat, member, target, *, private):
     if chat.id != target or chat.type != "channel":
         raise MediaError(code="review_permissions_unverified")
-    if private and (chat.username or getattr(chat, "active_usernames", None)):
+    if private and (
+        chat.username
+        or getattr(chat, "active_usernames", None)
+        or getattr(chat, "linked_chat_id", None)
+    ):
         raise MediaError(code="review_permissions_unverified")
     if member.status != "creator" and not (
         member.status == "administrator"

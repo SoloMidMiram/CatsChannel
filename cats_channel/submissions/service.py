@@ -8,9 +8,10 @@ import re
 import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from uuid import NAMESPACE_URL, uuid5
 
 from ..persistence.contracts import PersistenceUnitOfWork
-from ..persistence.entities import CatThread, HandoffRequest
+from ..persistence.entities import CatThread, HandoffRequest, SourceIdentity
 from ..persistence.errors import (
     DuplicateHandoffTokenError,
     DuplicateSourceMediaError,
@@ -18,7 +19,11 @@ from ..persistence.errors import (
     PersistenceError,
     ThreadNotFoundError,
 )
-from ..submission_provenance import media_provenance_record, source_resolution_record
+from ..submission_provenance import (
+    RequestedVideo,
+    media_provenance_record,
+    source_resolution_record,
+)
 from .entities import (
     HandoffBinding,
     HandoffClaim,
@@ -43,6 +48,22 @@ def _token_digest(token: str) -> str:
     if not _TOKEN_PATTERN.fullmatch(token):
         raise SubmissionError("handoff_invalid")
     return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+
+def _telegram_chain_source(media: ValidatedTelegramMedia, actor_id: int) -> SourceIdentity:
+    """Group relayed clips by a channel path and native videos by the private sender."""
+    requested = media.provenance.get("requested_video")
+    if requested is None:
+        key = uuid5(NAMESPACE_URL, f"catschannel:telegram:sender:{actor_id}")
+        return SourceIdentity("telegram", f"auto:sender:{key}", "Telegram uploads")
+    video = RequestedVideo.model_validate(requested)
+    if video.channel:
+        # Handles ignore case. Stable UC IDs are case-sensitive.
+        channel = video.channel.lower() if video.channel.startswith("@") else video.channel
+        return SourceIdentity("telegram", f"auto:youtube:{channel}", video.channel_name or channel)
+    # A missing creator must never collapse unrelated links into a common default.
+    key = uuid5(NAMESPACE_URL, f"catschannel:standalone:{media.file_unique_id}")
+    return SourceIdentity("telegram", f"auto:standalone:{key}", f"Standalone · {video.video_id}")
 
 
 class SubmissionService:
@@ -255,6 +276,10 @@ class SubmissionService:
             if request.selected_thread_id is not None and request.selected_thread_id != thread.id:
                 raise SubmissionError("source_identity_conflict")
             return thread, "verified"
+        if request.automatic_telegram:
+            # Operator-selected placement policy. The acquired file remains Telegram media.
+            source = _telegram_chain_source(request.media, request.handoff.binding.actor_id)
+            return await uow.threads.get_or_create(source), "user_selected"
         if request.selected_thread_id is None:
             raise SubmissionError("source_identity_unresolved")
         thread = await uow.threads.get(request.selected_thread_id)

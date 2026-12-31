@@ -41,7 +41,21 @@ class LocalMediaProvenance(_Record):
         return timestamp.astimezone(UTC).isoformat()
 
 
+class RequestedVideo(_Record):
+    video_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{11}$")
+    correlation: Literal["preview", "reply", "unthreaded"]
+    channel_name: str | None = Field(default=None, max_length=80)
+    channel: str | None = Field(
+        default=None, pattern=r"^(?:@[A-Za-z0-9._-]{3,30}|channel/UC[A-Za-z0-9_-]{22})$"
+    )
+    likes: int | None = Field(default=None, ge=0, le=10**15)
+    views: int | None = Field(default=None, ge=0, le=10**15)
+    comments: int | None = Field(default=None, ge=0, le=10**15)
+
+
 class TelegramMediaProvenance(_Record):
+    requested_video: RequestedVideo | None = None
+    sender_display_name: str | None = Field(default=None, min_length=1, max_length=80)
     adapter: Literal["telegram_native"] | None = None
 
 

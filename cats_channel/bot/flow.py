@@ -94,14 +94,17 @@ class FlowLease:
             ):
                 pending.set_result(None)
 
-    async def admit_video(self) -> PrivateEntryContext | None:
+    async def admit_video(self, *, allow_automatic: bool = False) -> PrivateEntryContext | None:
         async with self.transition.lock:
             if self.version != self.transition.version or self.transition.media_claimed:
                 return None
             self.transition.media_claimed = True
             pending = self.transition.entry
             if pending is None:
-                return await read_private_entry(self.state)
+                context = await read_private_entry(self.state)
+                if context is None and allow_automatic:
+                    return PrivateEntryContext()
+                return context
         try:
             context = await asyncio.wait_for(asyncio.shield(pending), 30)
         except TimeoutError:
@@ -223,7 +226,9 @@ class VideoArrivalMiddleware(BaseMiddleware):
         self.coordinator = coordinator
 
     async def __call__(self, handler, event, data):
-        if getattr(event, "video", None) is None:
+        text = getattr(event, "text", None) or ""
+        link = text.lower().startswith("https://") and data["settings"].telegram_auto_links
+        if getattr(event, "video", None) is None and not link:
             return await handler(event, data)
         async with self.coordinator.continue_current(data["state"]) as lease:
             data["video_lease"] = lease

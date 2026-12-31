@@ -9,6 +9,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from ..async_cleanup import complete_cleanup
 from ..diagnostics import log_failure
 from ..errors import MediaError
+from ..link_caption import link_caption
 from ..publication.errors import DeliveryRejected
 from ..reply_tokens import internal_id
 from .entities import ReviewError
@@ -24,6 +25,7 @@ class ReviewService:
         review_chat_id,
         destination_chat_id,
         admin_user_id,
+        auto_approve_ids=(),
         rejection_notifier=None,
         logger=None,
     ):
@@ -33,6 +35,7 @@ class ReviewService:
         self.review_chat = review_chat_id
         self.destination = destination_chat_id
         self.admin = admin_user_id
+        self.auto_approve_ids = frozenset(auto_approve_ids)
         self.rejection_notifier = rejection_notifier
         self.logger = logger or logging.getLogger("cats_channel")
 
@@ -52,16 +55,42 @@ class ReviewService:
             operation="review",
         )
 
-    async def enqueue(self, submission_id):
+    async def enqueue(self, submission_id, *, automatic_actor_id=None):
         internal_id(submission_id)
         async with self.unit_of_work() as uow:
             submission = await uow.submissions.get(submission_id)
             intent = await uow.intents.get_for_submission(submission_id)
             if not submission or submission.status != "validated" or not intent:
                 raise ReviewError("review_not_eligible")
+            automatic = (
+                automatic_actor_id == self.admin
+                and automatic_actor_id in self.auto_approve_ids
+                and submission.media_origin == "telegram_native"
+            )
+            if automatic:
+                # Bind the decision to the authenticated private intake, never to a caption.
+                handoff = await uow.handoffs.get_for_submission(submission_id)
+                if not (
+                    handoff
+                    and handoff.consumed
+                    and handoff.actor_id == handoff.conversation_chat_id == automatic_actor_id
+                    and handoff.operation == "bot_post_intake"
+                ):
+                    raise ReviewError("review_forbidden")
+                existing = await uow.reviews.for_submission(submission_id, self.review_chat)
+                if existing:
+                    return existing
             item = await uow.reviews.create(submission_id, self.review_chat, self.destination)
-            if not await uow.reviews.claim_delivery(item):
+            if automatic:
+                claimed = await uow.reviews.claim_auto_approval(
+                    item, automatic_actor_id, datetime.now(UTC)
+                )
+            else:
+                claimed = await uow.reviews.claim_delivery(item)
+            if not claimed:
                 return await uow.reviews.get(item.id)
+        if automatic:
+            return await self._publish_approved(item)
         # Ownership is committed before the single external media send.
         markup = InlineKeyboardMarkup(
             inline_keyboard=[
@@ -88,6 +117,9 @@ class ReviewService:
         if submission.validation_evidence.get("validator") == "telegram_metadata":
             caption += "\nValidation: Telegram metadata only; media bytes were not decoded."
         try:
+            details = link_caption(submission, review=True)
+            if details:
+                caption += "\n\n" + details
             reference = await self.transport.send_review(
                 submission, caption=caption, reply_markup=markup
             )
@@ -134,6 +166,9 @@ class ReviewService:
                 raise ReviewError("review_stale")
             if not await uow.reviews.claim_approval(item, actor_id, datetime.now(UTC)):
                 return await uow.reviews.get(item_id)
+        return await self._publish_approved(item)
+
+    async def _publish_approved(self, item):
         # A committed audit decision owns this invocation; concurrent clicks cannot send.
         try:
             publication = await self.publisher.approve_pilot(item.submission_id)
