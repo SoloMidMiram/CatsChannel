@@ -316,6 +316,11 @@ def test_snapshot_preserves_every_fallback_attempt(worker, monkeypatch, exhauste
         assert {x["id"] for x in downloads if x["status"] == "rejected"} == (
             {"failed00001", "failed00002"} if exhausted else {"failed00001"}
         )
+        assert all(
+            x["failure_category"] == "telegram_download"
+            for x in downloads
+            if x["status"] == "rejected"
+        )
         row = next(x for x in sources if x["handle"] == creators[ORDER[0]]["handle"].lstrip("@"))
         assert int(row["download_errors"]) == (2 if exhausted else 1)
         assert int(row["confirmed"]) == (0 if exhausted else 1)

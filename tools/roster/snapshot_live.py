@@ -126,6 +126,7 @@ def stats(label, scope_id, path):
             "id": v.get("id"),
             "downloader": "Telegram downloader bot",
             "status": v.get("state", "reserved"),
+            "failure_category": v.get("category"),
             "started": v.get("start"),
             "ended": v.get("end"),
             "duration_s": v.get("elapsed"),
