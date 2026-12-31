@@ -134,10 +134,23 @@ async def _request(client, settings: Settings, bot_id: int, canonical: str):
     raise MediaError(code="telegram_bot_flow")
 
 
-async def _relay(transport, settings, bot_id, username, text, date, marker, is_current):
+async def _relay(
+    transport, settings, bot_id, username, text, date, marker, is_current, original_text=None
+):
     from telethon import functions, types, utils
 
-    original = await _inspect(transport, settings, bot_id, username, text, date, relay=True)
+    if original_text is None:
+        original_text = text
+    original = await _inspect(
+        transport,
+        settings,
+        bot_id,
+        username,
+        original_text,
+        date,
+        relay=True,
+        preview_url=text,
+    )
     if isinstance(original, str):
         raise MediaError(code="telegram_bot_flow")
     peer, original_id, document, title, author = original
@@ -177,10 +190,13 @@ async def relay_link(
     date: datetime,
     marker: str,
     is_current,
+    original_text: str | None = None,
 ) -> RelayVideo:
     """Return expected bytes and whether the external result lacked a reply association."""
     if not direct_link(text):
         raise MediaError(code="invalid_url")
+    if original_text is None:
+        original_text = text
     settings.require_telegram_client()
     if not settings.telegram_session_file.is_file():
         raise MediaError(code="telegram_login")
@@ -191,7 +207,15 @@ async def relay_link(
                     return await transport.call(
                         "conversation",
                         _relay(
-                            transport, settings, bot_id, username, text, date, marker, is_current
+                            transport,
+                            settings,
+                            bot_id,
+                            username,
+                            text,
+                            date,
+                            marker,
+                            is_current,
+                            original_text,
                         ),
                         timeout=None,
                     )

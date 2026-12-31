@@ -512,18 +512,20 @@ async def test_preview_is_private_and_never_uses_acquisition_or_posts(bot_and_se
     service.acquire_async.assert_not_awaited()
 
 
+@pytest.mark.parametrize("hint", ["", "\n@Cats"])
 async def test_auto_link_only_private_original_once_and_return_by_reference(
-    bot_and_session, monkeypatch, tmp_path
+    bot_and_session, monkeypatch, tmp_path, hint
 ):
     bot, session = bot_and_session
     service = AsyncMock()
     config = settings(telegram_auto_links=True, telethon_session=tmp_path / "session")
     app = create_bot_application(config, media_service=service)
-    url = "https://youtu.be/abcd1234567?si=example"
+    url = "https://youtu.be/abcd1234567?si=example" + hint
 
-    async def relay(config, bot_id, name, text, date, marker, is_current):
+    async def relay(config, bot_id, name, text, date, marker, is_current, original_text=None):
         assert await is_current()
-        assert name == "cats_test_bot" and bot_id == bot.id and text == url
+        assert name == "cats_test_bot" and bot_id == bot.id
+        assert text == url.splitlines()[0] and original_text == url
         receipt = update("placeholder", update_id=3, reply_video=True)
         receipt = receipt.model_copy(
             update={

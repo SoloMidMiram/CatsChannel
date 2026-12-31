@@ -33,6 +33,7 @@ async def _inspect(
     date: datetime,
     *,
     relay=False,
+    preview_url: str | None = None,
 ):
     from telethon.tl import types
 
@@ -80,7 +81,7 @@ async def _inspect(
         message = await client.get_messages(peer, ids=message_id)
 
     if relay:
-        result = inspect_page(page, text, settings)
+        result = inspect_page(page, preview_url or text, settings)
         if isinstance(result, str):
             if not result.startswith("preview_only:"):
                 return result
