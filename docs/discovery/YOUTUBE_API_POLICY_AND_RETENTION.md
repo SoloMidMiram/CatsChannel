@@ -1,3 +1,5 @@
+> **Scope update for CAT-PILOT-02.** This historical production proposal covers a combined queue. The [isolated metadata pilot](cat-pilot-02/CLEARANCE.md) uses local owner authorization and treats #51 as an operating risk register.
+
 # YouTube API policy and retention
 
 Reviewed 2026-11-12 against the published [YouTube API Developer Policies](https://developers.google.com/youtube/terms/developer-policies) and [API Services Terms](https://developers.google.com/youtube/terms/api-services-terms-of-service).

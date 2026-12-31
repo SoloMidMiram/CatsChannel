@@ -1,32 +1,18 @@
-# CAT-PILOT-02 · 24-hour operating procedure
+# CAT-PILOT-02 owner runbook
 
-**HOLD.** These are future operator commands. No approval file, live key,
-deployment directory, scheduled deletion or worker has been installed.
-The operator must resolve [all clearance requirements](CLEARANCE.md) first.
-The virtual rehearsal uses a different path and command.
+Use the [launch checklist](DAY.md) and [operating risks](CLEARANCE.md).
+The metadata process uses only the Linux Python 3.11 standard library and the fixed roster.
 
-## Offline verification in the isolated checkout
+## Offline rehearsal
 
-Use the Linux 3.11 standard library. The worker imports no application settings,
-ORM, bot or download helper. It consumes only two immutable files. Reviewed
-worker candidate `3c6e1ef9452f567c85454a3950b56aab3220ac50`, stacked on PR #64.
-Verify the pin even when receiving it by bundle.
+From the reviewed checkout run without credentials. A fresh directory is required.
+The clock advances virtually. Expect 216 reservations, nine resolutions and 207 pages.
 
 ```bash
-git cat-file -e 3c6e1ef9452f567c85454a3950b56aab3220ac50^{commit}
-git diff --exit-code 3c6e1ef9452f567c85454a3950b56aab3220ac50 -- tools/cat_pilot_02.py docs/discovery/cat-pilot-01/plan.json
-/usr/bin/python3.11 -I -S -B tools/cat_pilot_02.py preflight
 private=$(mktemp -d)
 /usr/bin/python3.11 -I -S -B tools/cat_pilot_02.py fixture "$private/offline"
+uv run --frozen pytest -q tests/test_cat_pilot_02.py tests/test_pilot_qualification.py
 ```
-
-The preflight is a fail-closed checklist and local resource snapshot. Its
-BLOCKED output has no authority to open the network. The fixture exclusively
-creates a fresh directory, advances a virtual UTC clock and never constructs a
-real provider connection. Validate the report against [the 24-hour evidence](DAY.md).
-The Linux qualification suite includes ownership, restart, permission, failure and
-expiry tests. Run `uv run --frozen pytest -q tests/test_cat_pilot_02.py` in a
-disposable checkout. Windows lacks the Linux worker lock and skips these cases.
 
 ## Proposed approved installation
 
@@ -38,7 +24,7 @@ Do not install under the running bot or copy the bot environment.
 ```bash
 set -eu
 umask 077
-pin=3c6e1ef9452f567c85454a3950b56aab3220ac50
+pin=${PIN:?set PIN to the reviewed full Git commit}
 test ! -e /opt/cats-pilot-02
 test ! -e /var/lib/cats-pilot-02
 test ! -e /etc/cats-pilot-02
@@ -57,7 +43,7 @@ install -d -m 0750 -o root -g catsmeta02 /etc/cats-pilot-02
 install -d -m 0700 -o catsmeta02 -g catsmeta02 /var/lib/cats-pilot-02
 cd /opt/cats-pilot-02
 sha256sum --check <<'PIN'
-f34ba71035cfa5c754a0bcc08ae074186bd7ed1c12d13efa3ff7ea1cd18f790b  tools/cat_pilot_02.py
+05c65c7c142f72bfa78302085a220c67038b836324617702ed0af2fd8299c13a  tools/cat_pilot_02.py
 66d4ad60c2d97f29a71cd6964985589e787e3d2742fced25a1ae2db769ea148d  docs/discovery/cat-pilot-01/plan.json
 ca969be9adfbddc0a593745da84da0348a4c2baf849daae18806a344708934c4  /usr/bin/python3.11
 PIN
@@ -74,60 +60,44 @@ credential. No token in a command, log, environment variable or ticket. Check
 MemAvailable, swap-in/out, CPU, filesystem and DB health before start. Defer on
 pressure. The worker fences new checks below 256 MiB filesystem free.
 
-### Approval packet
+### Owner authorization
 
-Have the owner choose one UTC second T in the signed window. Define START as
-that exact Unix second on the authorized host. An example window is deliberately
-absent to avoid accidental launch. Generate the private proposal with
+Set START to the owner's exact UTC Unix second. Confirm the calculated UTC deadline,
+UID, host, code, Python, roster, operation, network routes and budget. Run as root
+on the target Linux host after installation. Review the printed proposal before
+creating the activation record. Only the owner performs the second block.
 
 ```bash
-: "${START:?owner-approved UTC epoch required}"
-/usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py proposal "$START" > /etc/cats-pilot-02/proposal.json
+: "${START:?choose the UTC start in Unix seconds}"
+cd /etc/cats-pilot-02
+umask 077
+/usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py proposal "$START" > proposal.json
+cat proposal.json
 ```
 
-This step is local. It pins the machine digest, Python executable, source and
-roster digests, T, T+86400, deletion by T+172800, nine IDs, audience scope,
-page cap, route, budget and spacing. Exclude machine identity from external reports.
-Any revision, UID, machine, route, deletion horizon or scope change requires new review.
+```bash
+/usr/bin/python3.11 -I -S -B - <<'PY'
+import json, os, pwd
+from pathlib import Path
+worker = pwd.getpwnam("catsmeta02")
+plan = json.loads(Path("/etc/cats-pilot-02/proposal.json").read_bytes())
+ticket = {"plan": plan, "uid": worker.pw_uid, "decision": "AUTHORIZE METADATA ONLY"}
+with Path("/etc/cats-pilot-02/authorization.json").open("x") as stream:
+    os.fchown(stream.fileno(), 0, worker.pw_gid)
+    os.fchmod(stream.fileno(), 0o440)
+    json.dump(ticket, stream)
+PY
+```
 
-The owner installs a root-owned 0440 `authorization.json` in `/etc/cats-pilot-02`
-after verifying four separate, nonempty, root-owned 0440 redacted decision records
-in that same directory. Grant read access only to the dedicated group. The JSON
-must contain the exact object from proposal.json under `plan`, integer `issue` 51,
-the dedicated integer `uid`, and `decision` equal to `AUTHORIZED CAT-PILOT-02 ONLY`.
-The four lowercase SHA-256 fields below bind the private records with matching
-filenames. Verify identities and written approvals independently. Never generate
-placeholder approvals.
-
-| Receipt | Required content |
-| --- | --- |
-| provider_determination | Provider permission covering every field, unrelated owners and derived uses in #51 |
-| terms_review | Current route, project quota, allowed access and data handling reviewed |
-| retention_review | Expiry, deletion, request handling, revocation, lost-host and restore suppression evidence |
-| owner_launch | Operator authorization for exactly this candidate, host, budget, source, UTC window, audience, stop procedure and route |
-
-### Local clearance verification
-
-The pinned worker accepts 24 hourly rounds only. Use a fresh private directory and
-fresh approval records. An earlier one-hour proposal cannot start or resume this
-revision. Each slot permits one attempt. Retries and catch-up dispatches are prohibited.
-The approved time is the anchor even after a crash. Retention stays at 48 hours
-from the start including reports, subject to earlier mandatory deletion.
-
-Read the [24-hour checklist](DAY.md) for private receipt preparation.
-Check the recorded proposal against the new scope: spacing 400 seconds, duration
-86,400 seconds, 216 slots, 216 attempts maximum, zero retries, zero media.
-From T−300 through T+103, run this local check as root. It opens no connection
-and creates no ledger, activation or service. It checks matching records and key
-syntax only. It cannot determine the authenticity or legal scope of a decision.
+The root-controlled file binds one mode and one immutable plan. Any change
+invalidates resume. Keep it until reporting ends unless revoking the run.
+Preflight and check-approval are local only. Expect READY during T−300 to
+T+103 on a prepared host. Resolve TECHNICAL_BLOCKED before attempting launch.
 
 ```bash
+runuser -u catsmeta02 -- /usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py preflight
 runuser -u catsmeta02 -- /usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py check-approval
 ```
-
-Expect local_evidence matched, 216 attempts maximum, zero provider requests.
-If blocked, stop here and verify every outstanding receipt. The preflight
-command always reports the default closed state, independently of this check.
 
 ### Lifecycle and exact launch pin
 
@@ -143,7 +113,7 @@ from five minutes before T through T + 103 seconds. The command accepts no targe
 media option or arbitrary URL.
 
 ```bash
-/usr/bin/systemd-run --unit=cats-pilot-02 --uid=catsmeta02 --gid=catsmeta02 --property=Type=exec --property=Restart=no --property=RuntimeMaxSec=86800 --property=TimeoutStopSec=20 --property=UMask=0077 --property=MemoryMax=128M --property=TasksMax=8 --property=CPUQuota=20% --property=IPAccounting=yes --property=CPUAccounting=yes --property=IOAccounting=yes --property=MemoryAccounting=yes --property=NoNewPrivileges=yes --property=ProtectSystem=strict --property=ProtectHome=yes --property=PrivateTmp=yes --property=LimitCORE=0 --property=ReadWritePaths=/var/lib/cats-pilot-02 --property=RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6" --working-directory=/var/lib/cats-pilot-02 /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py live
+/usr/bin/systemd-run --unit=cats-pilot-02 --uid=catsmeta02 --gid=catsmeta02 --property=Type=exec --property=Restart=no --property=RuntimeMaxSec=86800 --property=TimeoutStopSec=20 --property=UMask=0077 --property=MemoryMax=128M --property=TasksMax=8 --property=CPUQuota=20% --property=IPAccounting=yes --property=CPUAccounting=yes --property=IOAccounting=yes --property=MemoryAccounting=yes --property=NoNewPrivileges=yes --property=ProtectSystem=strict --property=ProtectHome=yes --property=PrivateTmp=yes --property=LimitCORE=0 --property=ReadWritePaths=/var/lib/cats-pilot-02 --property=RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6" --working-directory=/var/lib/cats-pilot-02 /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py live --mode metadata
 ```
 
 No command was authorized or executed against a live provider during preparation.
@@ -172,7 +142,7 @@ this same pinned invocation with resume. The missed-slot policy consumes missed
 checks. An unresolved network call requires investigation and stops dispatch.
 
 ```bash
-/usr/bin/systemd-run --unit=cats-pilot-02 --uid=catsmeta02 --gid=catsmeta02 --property=Type=exec --property=Restart=no --property=RuntimeMaxSec=86800 --property=TimeoutStopSec=20 --property=UMask=0077 --property=MemoryMax=128M --property=TasksMax=8 --property=CPUQuota=20% --property=IPAccounting=yes --property=CPUAccounting=yes --property=IOAccounting=yes --property=MemoryAccounting=yes --property=NoNewPrivileges=yes --property=ProtectSystem=strict --property=ProtectHome=yes --property=PrivateTmp=yes --property=LimitCORE=0 --property=ReadWritePaths=/var/lib/cats-pilot-02 --property=RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6" --working-directory=/var/lib/cats-pilot-02 /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py resume
+/usr/bin/systemd-run --unit=cats-pilot-02 --uid=catsmeta02 --gid=catsmeta02 --property=Type=exec --property=Restart=no --property=RuntimeMaxSec=86800 --property=TimeoutStopSec=20 --property=UMask=0077 --property=MemoryMax=128M --property=TasksMax=8 --property=CPUQuota=20% --property=IPAccounting=yes --property=CPUAccounting=yes --property=IOAccounting=yes --property=MemoryAccounting=yes --property=NoNewPrivileges=yes --property=ProtectSystem=strict --property=ProtectHome=yes --property=PrivateTmp=yes --property=LimitCORE=0 --property=ReadWritePaths=/var/lib/cats-pilot-02 --property=RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6" --working-directory=/var/lib/cats-pilot-02 /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 /usr/bin/python3.11 -I -S -B /opt/cats-pilot-02/tools/cat_pilot_02.py resume --mode metadata
 ```
 
 Never use resume to clear an operator stop, rejection, quota, outage, authorization

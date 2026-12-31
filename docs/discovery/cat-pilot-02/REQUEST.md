@@ -1,3 +1,5 @@
+> **Archived proposal.** Superseded for CAT-PILOT-02. Use the [owner runbook](RUNBOOK.md) and [current scope](CLEARANCE.md).
+
 # CatsChannel · #51 clearance packet for the project owner
 
 24-hour profile. Draft only. No form has been filed. Keep receipts and correspondence private.

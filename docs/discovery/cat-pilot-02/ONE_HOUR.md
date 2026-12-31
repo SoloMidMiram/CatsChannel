@@ -1,3 +1,5 @@
+> **Archived proposal.** Superseded for CAT-PILOT-02. Use the [owner runbook](RUNBOOK.md) and [current scope](CLEARANCE.md).
+
 # CAT-PILOT-02 · one-hour launch checklist
 
 **Live is blocked.** First obtain written clearance for [#51](https://github.com/SoloMidMiram/CatsChannel/issues/51) using

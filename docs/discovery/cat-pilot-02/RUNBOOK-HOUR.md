@@ -1,3 +1,5 @@
+> **Archived proposal.** Superseded for CAT-PILOT-02. Use the [owner runbook](RUNBOOK.md) and [current scope](CLEARANCE.md).
+
 # CAT-PILOT-02 · one-hour operating procedure
 
 **HOLD.** These are future operator commands. No approval file, live key,

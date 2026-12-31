@@ -1,3 +1,5 @@
+> **Archived proposal.** Superseded for CAT-PILOT-02. Use the [owner runbook](RUNBOOK.md) and [current scope](CLEARANCE.md).
+
 # CAT-PILOT-02 · provider and launch decision
 
 **Deferred.** [Issue #51](https://github.com/SoloMidMiram/CatsChannel/issues/51) remains open with a pending

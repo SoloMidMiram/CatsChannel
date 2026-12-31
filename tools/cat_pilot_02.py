@@ -59,14 +59,16 @@ def plan(start):
         "start": start,
         "deadline": start + WINDOW,
         "delete_at": start + RETENTION,
-        "source": "experimental UUSH",
-        "route": HOST + "/youtube/v3/playlistItems",
+        "operation": "metadata",
+        "source": "channel uploads",
+        "routes": [HOST + "/youtube/v3/channels", HOST + "/youtube/v3/playlistItems"],
         "creators": roster(),
         "spacing": STEP,
         "duration_seconds": WINDOW,
         "slots": COUNT,
         "rounds": COUNT // CREATORS,
-        "checks_per_creator": COUNT // CREATORS,
+        "slots_per_creator": COUNT // CREATORS,
+        "max_pages_per_creator": COUNT // CREATORS - 1,
         "due_utc": [utc(start + i * STEP) for i in range(COUNT)],
         "grace_seconds": GRACE,
         "rows": LIMIT,
@@ -74,7 +76,7 @@ def plan(start):
         "retries_per_slot": 0,
         "retries_total": 0,
         "machine": hashlib.sha256(Path("/etc/machine-id").read_bytes()).hexdigest(),
-        "review_scope": "issue 51: 24-hour nine-channel hourly checks, 216 attempts maximum; per-creator playlist observations, local identity joins, age, coverage, ranking and private export; no media or Telegram",
+        "scope": "isolated channel metadata only",
         "python": hashlib.sha256(Path("/usr/bin/python3.11").read_bytes()).hexdigest(),
         "code": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "roster_digest": hashlib.sha256(ROSTER.read_bytes()).hexdigest(),
@@ -104,7 +106,7 @@ def synced():
         return False
 
 
-def clearance(now, *, reading=False):
+def authorization(now, *, reading=False):
     # This file is installed by the privileged operator separately from the worker.
     if Path(__file__).resolve() != INSTALL:
         raise ValueError("unapproved_installation")
@@ -125,32 +127,19 @@ def clearance(now, *, reading=False):
     if APPROVAL.is_symlink() or directory.st_uid or directory.st_mode & 0o022:
         raise ValueError("approval_directory")
     file = APPROVAL / "authorization.json"
-    if file.is_symlink() or file.stat().st_uid or file.stat().st_mode & 0o022:
+    if file.is_symlink() or file.stat().st_uid or not file.is_file() or file.stat().st_mode & 0o022:
         raise ValueError("unsafe_authorization")
     data = json.loads(file.read_bytes())
     start = data["plan"]["start"]
     if (
         type(start) is not int
-        or data["plan"] != plan(start)
+        or json.dumps(data["plan"], sort_keys=True) != json.dumps(plan(start), sort_keys=True)
         or not start - 300 <= now < start + (RETENTION if reading else WINDOW)
+        or type(data.get("uid")) is not int
         or data.get("uid") != os.getuid()
-        or data.get("issue") != 51
-        or data.get("decision") != "AUTHORIZED CAT-PILOT-02 ONLY"
+        or data.get("decision") != "AUTHORIZE METADATA ONLY"
     ):
         raise ValueError("approval_mismatch")
-    for field in ("provider_determination", "owner_launch", "retention_review", "terms_review"):
-        if not re.fullmatch("[a-f0-9]{64}", data[field]):
-            raise ValueError("missing_clearance")
-        receipt = APPROVAL / field
-        if (
-            receipt.is_symlink()
-            or receipt.stat().st_uid
-            or receipt.stat().st_mode & 0o022
-            or not receipt.stat().st_size
-        ):
-            raise ValueError("unsafe_evidence")
-        if hashlib.sha256(receipt.read_bytes()).hexdigest() != data[field]:
-            raise ValueError("evidence_mismatch")
     return data
 
 
@@ -191,6 +180,7 @@ def open_run(folder, cfg, mode, resume):
             create table calls(slot integer,attempt integer,at real,category text,http_status integer,
               latency_ms real,request_bytes integer,response_bytes integer,wait_seconds real,
               primary key(slot,attempt));
+            create table uploads(creator integer primary key,playlist text unique);
             create table observations(slot integer, creator integer,video text,published integer,
               observed real,kind text,primary key(slot,video));
             create table samples(slot integer primary key,rss_peak_kib integer,available_kib integer,
@@ -282,7 +272,7 @@ def retry_after(raw, now):
         return DAY
 
 
-def decode(status, raw, channel, now, delay):
+def decode(status, raw, channel, now, delay, *, resolving=False):
     if status != 200:
         try:
             reason = json.loads(raw)["error"]["errors"][0]["reason"]
@@ -304,6 +294,13 @@ def decode(status, raw, channel, now, delay):
         items = doc["items"]
         if not isinstance(items, list) or len(items) > LIMIT:
             raise ValueError
+        if resolving:
+            if len(items) != 1 or items[0]["id"] != channel:
+                return "owner_mismatch", [], False, 0
+            uploads = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+            if not isinstance(uploads, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", uploads):
+                raise ValueError
+            return "resolved", uploads, False, 0
         found = []
         for item in items:
             if item["snippet"]["videoOwnerChannelId"] != channel:
@@ -321,34 +318,41 @@ def decode(status, raw, channel, now, delay):
                 when = int(stamp.timestamp())
             found.append((video, when))
         return "ok", found, bool(doc.get("nextPageToken")), 0
-    except (ValueError, TypeError, KeyError, OverflowError, OSError):
+    except (ValueError, TypeError, KeyError, OverflowError, OSError, IndexError, RecursionError):
         return "schema", [], False, 0
 
 
 def read_key():
     key_path = APPROVAL / "api-key"
     private(key_path, os.getuid())
+    if not key_path.is_file() or key_path.stat().st_nlink != 1:
+        raise Refused
     key = key_path.read_text().strip()
     if not re.fullmatch(r"[a-zA-Z0-9_-]{20,128}", key):
         raise Refused
     return key
 
 
-def request(channel, folder, now):
+def request(channel, folder, now, playlist, gate, due):
     """Fixed HTTPS destination. One connection, one page, no redirect, no media."""
     from urllib.parse import urlencode
 
-    clearance(now())
-    key = read_key()
-    query = urlencode(
-        {
+    if playlist is None:
+        route = "channels"
+        params = {
+            "part": "contentDetails",
+            "id": channel,
+            "fields": "items(id,contentDetails/relatedPlaylists/uploads)",
+        }
+    else:
+        route = "playlistItems"
+        params = {
             "part": "snippet,contentDetails",
-            "playlistId": "UUSH" + channel[2:],
+            "playlistId": playlist,
             "maxResults": LIMIT,
             "fields": "nextPageToken,items(snippet(videoOwnerChannelId),contentDetails(videoId,videoPublishedAt))",
         }
-    )
-    url = "/youtube/v3/playlistItems?" + query
+    url = "/youtube/v3/" + route + "?" + urlencode(params)
     conn = http.client.HTTPSConnection(HOST, timeout=10, context=ssl.create_default_context())
 
     def expired(*_):
@@ -357,12 +361,12 @@ def request(channel, folder, now):
     previous = signal.signal(signal.SIGALRM, expired)
     try:
         signal.setitimer(signal.ITIMER_REAL, 15)
-        if (folder / "STOP").exists():
-            raise Refused
-        authorized = clearance(now())
-        approved_start = authorized["plan"]["start"]
-        current = now()
-        if current < approved_start or (current - approved_start) % STEP >= GRACE - 16:
+        try:
+            gate()
+            key = read_key()
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            raise Refused from exc
+        if os.path.lexists(folder / "STOP") or not due <= now() < due + GRACE - 16:
             raise Refused
         conn.request("GET", url, headers={"X-Goog-Api-Key": key, "Accept-Encoding": "identity"})
         response = conn.getresponse()
@@ -371,7 +375,7 @@ def request(channel, folder, now):
         if len(body) > MAX_BODY:
             return ("oversize", [], False, 0), response.status, len(url), len(body)
         return (
-            decode(response.status, body, channel, now(), delay),
+            decode(response.status, body, channel, now(), delay, resolving=playlist is None),
             response.status,
             len(url),
             len(body),
@@ -382,8 +386,10 @@ def request(channel, folder, now):
         conn.close()
 
 
-def synthetic(channel, folder, now):
+def synthetic(channel, folder, now, playlist, gate, due):
     i = roster().index(channel)
+    if playlist is None:
+        return ("resolved", f"fixture-{i}", False, 0), 200, 0, 0
     # Historical baseline plus a distinct item for every later scheduled observation.
     stamps = [START_FIXTURE - 600]
     offset = i * STEP
@@ -409,9 +415,10 @@ def observe(db, tick, rows, now, start):
     seen = set()
     for video, pub in rows:
         prior = db.execute(
-            "select creator,published from observations where video=? limit 1", (video,)
+            "select published from observations where creator=? and video=? limit 1",
+            (tick["creator"], video),
         ).fetchone()
-        if prior and tuple(prior) != (tick["creator"], pub):
+        if prior and prior[0] != pub:
             raise Refused
         if video in seen:
             continue
@@ -447,7 +454,7 @@ def run(db, folder, provider, now, sleep, gate=lambda: None, *, virtual=False):
         if db.execute("select stop from config").fetchone()[0]:
             return False
         why = None
-        if (folder / "STOP").exists():
+        if os.path.lexists(folder / "STOP"):
             why = "operator"
         elif t >= deadline:
             why = "deadline"
@@ -515,16 +522,26 @@ def run(db, folder, provider, now, sleep, gate=lambda: None, *, virtual=False):
                 with db:
                     db.execute("delete from calls where slot=? and attempt=?", (slot, attempt))
                 break
+            mapping = db.execute(
+                "select playlist from uploads where creator=?", (tick["creator"],)
+            ).fetchone()
             started = time.monotonic()
             status = sent = received = None
             try:
                 parsed, status, sent, received = provider(
-                    cfg["creators"][tick["creator"]], folder, now
+                    cfg["creators"][tick["creator"]],
+                    folder,
+                    now,
+                    mapping[0] if mapping else None,
+                    gate,
+                    due,
                 )
                 state, items, truncated, delay = parsed
             except TimeoutError:
                 state, delay = "timeout", 30
-            except (ssl.SSLError, Refused):
+            except Refused:
+                state, delay = "revoked", 0
+            except ssl.SSLError:
                 state, delay = "security", 0
             except (OSError, http.client.HTTPException):
                 state, delay = "transport", 30
@@ -533,6 +550,8 @@ def run(db, folder, provider, now, sleep, gate=lambda: None, *, virtual=False):
             latency = round(1000 * (time.monotonic() - started), 3)
             finished = now()
             with db:
+                if state == "resolved":
+                    db.execute("insert into uploads values(?,?)", (tick["creator"], items))
                 if state == "ok":
                     db.execute("savepoint page")
                     try:
@@ -549,6 +568,7 @@ def run(db, folder, provider, now, sleep, gate=lambda: None, *, virtual=False):
                     db.execute("update config set cooldown=max(cooldown,?)", (finished + delay,))
                 if state not in {
                     "ok",
+                    "resolved",
                     "unavailable",
                     "upstream",
                     "timeout",
@@ -556,6 +576,11 @@ def run(db, folder, provider, now, sleep, gate=lambda: None, *, virtual=False):
                     "throttled",
                 }:
                     db.execute("update config set stop=?", (state,))
+                if state == "resolved":
+                    db.execute(
+                        "update checks set state='resolved',finished=? where slot=?",
+                        (finished, slot),
+                    )
                 if state == "ok":
                     db.execute(
                         "update checks set state='ok',truncated=?,rows_seen=?,finished=? where slot=?",
@@ -570,7 +595,7 @@ def run(db, folder, provider, now, sleep, gate=lambda: None, *, virtual=False):
             ):
                 break
         with db:
-            if state != "ok":
+            if state not in {"ok", "resolved"}:
                 db.execute(
                     "update checks set state=?,finished=? where slot=?", (state, now(), slot)
                 )
@@ -617,17 +642,12 @@ def report(db, folder):
 
     checks = [dict(row) for row in db.execute("select * from checks order by slot")]
     calls = [dict(row) for row in db.execute("select * from calls order by slot,attempt")]
-    seen = [dict(row) for row in db.execute("select * from observations order by slot")]
     samples = [dict(row) for row in db.execute("select * from samples order by slot")]
     creators = []
     for i, channel in enumerate(cfg["creators"]):
         ticks = [t for t in checks if t["creator"] == i]
         attempts = [a for a in calls if a["slot"] % CREATORS == i]
-        rows = [o for o in seen if o["creator"] == i]
-        counts = Counter(r["kind"] for r in rows)
         ok = sum(t["state"] == "ok" for t in ticks)
-        new = counts["new_publication"]
-        delays = [o["observed"] - o["published"] for o in rows if o["kind"] == "new_publication"]
         creators.append(
             {
                 "creator": i,
@@ -638,38 +658,28 @@ def report(db, folder):
                 "nonempty": sum(bool(t["rows_seen"]) for t in ticks),
                 "limited_pages": sum(bool(t["truncated"]) for t in ticks),
                 "attempts": len(attempts),
-                "unique": len({r["video"] for r in rows}),
-                "observations": len(rows),
-                "historical": counts["historical"],
-                "new_publications": new,
-                "unknown_time": counts["unknown_time"],
-                "repeats": counts["repeat"],
-                "within_page_duplicates": sum(t["rows_seen"] or 0 for t in ticks) - len(rows),
                 "median_latency_ms": (spread(a["latency_ms"] for a in attempts) or {}).get(
                     "median"
                 ),
-                "median_age_at_first_detection_s": median(delays) if delays else None,
-                "coverage": ok / len(ticks),
-                "coverage_wilson95": bounds(ok, len(ticks)),
-                "viability": "insufficient coverage"
-                if ok < 20
-                else "manual verification candidate"
-                if new
-                else "no fresh item observed",
+                "coverage": ok / (len(ticks) - 1),
+                "coverage_wilson95": bounds(ok, len(ticks) - 1),
             }
         )
-    if config["mode"] == "synthetic":
-        for creator in creators:
-            creator["viability"] = "fixture_only"
-    priority = sorted(creators, key=lambda c: (-c["ok"], -c["new_publications"], c["creator"]))
-    for index, c in enumerate(priority):
-        c["rank"] = (
-            index + 1
-            if index == 0
-            or (c["ok"], c["new_publications"])
-            != (priority[index - 1]["ok"], priority[index - 1]["new_publications"])
-            else priority[index - 1]["rank"]
-        )
+
+        if config["mode"] == "synthetic":
+            rows = db.execute(
+                "select video,kind from observations where creator=?", (i,)
+            ).fetchall()
+            counts = Counter(r["kind"] for r in rows)
+            creators[-1].update(
+                unique=len({r["video"] for r in rows}),
+                observations=len(rows),
+                historical=counts["historical"],
+                new_publications=counts["new_publication"],
+                unknown_time=counts["unknown_time"],
+                repeats=counts["repeat"],
+                within_page_duplicates=sum(t["rows_seen"] or 0 for t in ticks) - len(rows),
+            )
 
     def measured_sum(values):
         return None if not values or None in values else sum(values)
@@ -701,7 +711,6 @@ def report(db, folder):
     for hour in range(cfg["rounds"]):
         batch = checks[hour * CREATORS : (hour + 1) * CREATORS]
         reservations = [a for a in calls if a["slot"] // CREATORS == hour]
-        hourly_rows = [r for r in seen if r["slot"] // CREATORS == hour]
         per_hour.append(
             {
                 "hour": hour + 1,
@@ -714,14 +723,14 @@ def report(db, folder):
                 "attempts": len(reservations),
                 "p95_latency_ms": (spread(a["latency_ms"] for a in reservations) or {}).get("p95"),
                 "truncated": sum(bool(t["truncated"]) for t in batch),
-                "new_publications": sum(x["kind"] == "new_publication" for x in hourly_rows),
-                "repeats": sum(x["kind"] == "repeat" for x in hourly_rows),
+                "resolved": sum(t["state"] == "resolved" for t in batch),
             }
         )
     report_data = {
         "run_id": config["run_id"],
         "mode": config["mode"],
         "plan": {k: v for k, v in cfg.items() if k != "machine"},
+        "state": lifecycle(config["stop"], all(t["state"] in {"ok", "resolved"} for t in checks)),
         "stop": config["stop"],
         "clock": "accelerated" if config["mode"] == "synthetic" else "UTC",
         "media_operations": 0,
@@ -729,7 +738,7 @@ def report(db, folder):
         "start_utc": utc(cfg["start"]),
         "deadline_utc": utc(cfg["deadline"]),
         "delete_at_utc": utc(cfg["delete_at"]),
-        "creators": priority,
+        "creators": creators,
         "hours": per_hour,
         "resources": infra,
         "reliability": {
@@ -737,21 +746,8 @@ def report(db, folder):
             "calls": Counter(a["category"] for a in calls),
             "retries": sum(a["attempt"] for a in calls),
             "response_ms": spread(a["latency_ms"] for a in calls),
-            "success_over_216": sum(x["ok"] for x in priority) / COUNT,
         },
-        "identities": {
-            field: sum(c[field] for c in creators)
-            for field in (
-                "observations",
-                "unique",
-                "historical",
-                "new_publications",
-                "unknown_time",
-                "repeats",
-                "within_page_duplicates",
-            )
-        },
-        "uncertainty": "24 opportunities per source. Checks share an endpoint, network and project. Coverage bounds are descriptive. No recall or Shorts classification is inferred.",
+        "uncertainty": "24 slots per source including uploads resolution. Checks share an endpoint, network and project. Coverage bounds are descriptive. No recall or Shorts classification is inferred.",
         "decision": "OFFLINE ONLY"
         if config["mode"] == "synthetic"
         else "Manual verification required. No media or delivery authorization.",
@@ -774,7 +770,7 @@ def report(db, folder):
         writer.writerows(rows)
 
     for name, rows in [
-        ("creators", priority),
+        ("creators", creators),
         ("hours", per_hour),
         ("checks", checks),
         ("attempts", calls),
@@ -785,12 +781,37 @@ def report(db, folder):
     save("results.json", lambda f: json.dump(report_data, f, indent=2, allow_nan=False))
     return {
         "mode": config["mode"],
+        "state": report_data["state"],
         "stop": config["stop"],
         "checks": len(checks),
         "attempts": len(calls),
-        "observed": sum(x["ok"] for x in priority),
-        "identities": report_data["identities"],
+        "observed": sum(t["state"] == "ok" for t in checks),
+        "resolved": sum(t["state"] == "resolved" for t in checks),
     }
+
+
+def lifecycle(reason, complete):
+    if reason is None:
+        return "RUNNING"
+    if reason == "deadline" and complete:
+        return "COMPLETED"
+    if reason in {"operator", "authorization", "deadline", "revoked"}:
+        return "STOPPED"
+    return "FAILED"
+
+
+def ready():
+    now = time.time()
+    cfg = authorization(now)["plan"]
+    private(LIVE, os.getuid())
+    if any(os.path.lexists(LIVE / name) for name in ("activation", "STOP", "checks.sqlite")):
+        raise Refused
+    if now >= cfg["start"] + GRACE - 16:
+        raise Refused
+    if shutil.disk_usage(LIVE).free < 256 * 1024**2:
+        raise Refused
+    read_key()
+    return cfg
 
 
 def main():
@@ -799,8 +820,8 @@ def main():
     actions = parser.add_subparsers(dest="op", required=True)
     actions.add_parser("preflight")
     actions.add_parser("check-approval")
-    actions.add_parser("live")
-    actions.add_parser("resume")
+    actions.add_parser("live").add_argument("--mode", required=True, choices=["metadata"])
+    actions.add_parser("resume").add_argument("--mode", required=True, choices=["metadata"])
     actions.add_parser("results")
     actions.add_parser("status")
     actions.add_parser("purge")
@@ -808,11 +829,16 @@ def main():
     actions.add_parser("proposal").add_argument("utc_start", type=int)
     args = parser.parse_args()
     if args.op == "preflight":
+        try:
+            ready()
+            state = "READY"
+        except (OSError, ValueError, TypeError, KeyError, Refused):
+            state = "TECHNICAL_BLOCKED"
         print(
             json.dumps(
                 {
-                    "launch": "BLOCKED",
-                    "evidence": "issue-51 written review and separate owner authorization required",
+                    "state": state,
+                    "operation": "metadata",
                     "checks": COUNT,
                     "creators": len(roster()),
                     "max_attempts": COUNT,
@@ -825,23 +851,16 @@ def main():
                 indent=2,
             )
         )
-        return 0
+        return 0 if state == "READY" else 2
     if args.op == "proposal":
         print(json.dumps(plan(args.utc_start), indent=2))
         return 0
     if args.op == "check-approval":
-        now = time.time()
-        cfg = clearance(now)["plan"]
-        private(LIVE, os.getuid())
-        if any((LIVE / name).exists() for name in ("activation", "STOP", "checks.sqlite")):
-            raise Refused
-        if now >= cfg["start"] + GRACE - 16:
-            raise Refused
-        read_key()
+        cfg = ready()
         print(
             json.dumps(
                 {
-                    "local_evidence": "matched",
+                    "state": "READY",
                     "provider_requests": 0,
                     "start_utc": utc(cfg["start"]),
                     "deadline_utc": utc(cfg["deadline"]),
@@ -866,12 +885,10 @@ def main():
             run(db, folder, synthetic, lambda: clock[0], advance, virtual=True)
             data = report(db, folder)
     elif args.op == "status":
-        ticket = clearance(time.time(), reading=True)
+        ticket = authorization(time.time(), reading=True)
         private(LIVE, os.getuid())
         path = LIVE / "checks.sqlite"
         private(path, os.getuid())
-        if (LIVE / "STOP").exists():
-            raise Refused
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as reader:
             reader.execute("begin")
             manifest, mode, reason, limit = reader.execute(
@@ -879,9 +896,17 @@ def main():
             ).fetchone()
             if mode != "live" or json.loads(manifest) != ticket["plan"]:
                 raise Refused
+            if os.path.lexists(LIVE / "STOP"):
+                reason = "operator"
             print(
                 json.dumps(
                     {
+                        "state": lifecycle(
+                            reason,
+                            not reader.execute(
+                                "select 1 from checks where state not in ('ok','resolved')"
+                            ).fetchone(),
+                        ),
                         "states": dict(
                             reader.execute("select state,count(*) from checks group by state")
                         ),
@@ -910,42 +935,50 @@ def main():
                 shutil.rmtree(LIVE / "reports")
         return 0
     else:
-        approval = clearance(time.time(), reading=args.op == "results")
+        approval = authorization(time.time(), reading=args.op == "results")
         cfg = approval["plan"]
 
         def gate():
-            if clearance(time.time()) != approval:
+            read_key()
+            if authorization(time.time()) != approval:
                 raise Refused
 
         with owner(LIVE):
-            if (LIVE / "STOP").exists():
+            if os.path.lexists(LIVE / "STOP"):
                 raise Refused
+            if args.op != "results":
+                read_key()
             pin = LIVE / "activation"
             stamp = hashlib.sha256(json.dumps(approval, sort_keys=True).encode()).hexdigest()
             if args.op == "live":
-                if time.time() >= cfg["start"] + GRACE - 16:
+                if ready() != cfg:
                     raise Refused
                 with pin.open("x") as f:
                     f.write(stamp)
                     f.flush()
                     os.fsync(f.fileno())
+                directory_fd = os.open(LIVE, os.O_DIRECTORY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
             if pin.is_symlink() or pin.read_text() != stamp:
                 raise Refused
             with closing(open_run(LIVE, cfg, "live", args.op != "live")) as db:
                 if args.op != "results":
                     run(db, LIVE, request, time.time, time.sleep, gate)
-                if clearance(time.time(), reading=True) != approval:
+                if authorization(time.time(), reading=True) != approval:
                     raise Refused
-                if time.time() >= cfg["delete_at"] or (LIVE / "STOP").exists():
+                if time.time() >= cfg["delete_at"] or os.path.lexists(LIVE / "STOP"):
                     raise Refused
                 data = report(db, LIVE)
     print(json.dumps(data, indent=2))
-    return 0 if data["stop"] == "deadline" and data["observed"] == COUNT else 2
+    return 0 if data["state"] == "COMPLETED" else 2
 
 
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:  # noqa: BLE001 - never emit private provider details
-        print(json.dumps({"status": "blocked", "error": type(exc).__name__}))
+        print(json.dumps({"state": "TECHNICAL_BLOCKED", "error": type(exc).__name__}))
         raise SystemExit(2) from None

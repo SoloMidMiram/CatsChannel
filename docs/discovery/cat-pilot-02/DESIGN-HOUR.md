@@ -1,3 +1,5 @@
+> **Archived proposal.** Superseded for CAT-PILOT-02. Use the [owner runbook](RUNBOOK.md) and [current scope](CLEARANCE.md).
+
 # CAT-PILOT-02 · measurement contract
 
 ## Clock and ownership
