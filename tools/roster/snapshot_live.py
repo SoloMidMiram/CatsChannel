@@ -92,7 +92,9 @@ for f in sorted(w.glob("list-*.json")):
             "slot": int(f.stem.split("-")[1]),
         }
     )
-items = {read(q)["handle"]: q.parent for q in w.glob("*/owner-item.json")}
+items = {}
+for q in sorted(w.glob("*/owner-item.json")):
+    items.setdefault(read(q)["handle"], []).append(q.parent)
 dl = []
 pub = []
 counts = []
@@ -200,10 +202,17 @@ for cid, handle in roster.items():
                     ),
                 }
             )
-    if handle in items:
-        stats(handle.lstrip("@"), "roster", items[handle])
-    m = next((x for x in dl if x["source"] == handle.lstrip("@")), {})
-    post = next((x for x in pub if x["source"] == handle.lstrip("@")), {})
+    folders = items.get(handle, [])
+    for folder in folders:
+        stats(handle.lstrip("@"), "roster", folder)
+    downloads = [x for x in dl if x["source"] == handle.lstrip("@")]
+    posts = [x for x in pub if x["source"] == handle.lstrip("@")]
+    confirmed_posts = [x for x in posts if x["confirmed"]]
+    assert len(confirmed_posts) <= 1
+    post = confirmed_posts[0] if confirmed_posts else (posts[-1] if posts else {})
+    m = next((x for x in downloads if x["id"] == post.get("submitted_video")), {})
+    if not m and downloads:
+        m = downloads[-1]
     counts.append(
         {
             "handle": handle.lstrip("@"),
@@ -216,16 +225,16 @@ for cid, handle in roster.items():
             "head_metadata": sum(bool(meta.get(v, {}).get("title")) for v in set(videos)),
             "last_good": max((x["at"] for x in batch if x["videos"]), default=None),
             "last_list_seconds": batch[-1]["elapsed"],
-            "downloader_requests": int(
-                handle in items and (items[handle] / "bot-requested.json").exists()
+            "downloader_requests": sum(
+                (folder / "bot-requested.json").exists() for folder in folders
             ),
-            "verified_downloads": int(m.get("status") == "verified"),
-            "download_errors": int(m.get("status") == "rejected"),
+            "verified_downloads": sum(x.get("status") == "verified" for x in downloads),
+            "download_errors": sum(x.get("status") == "rejected" for x in downloads),
             "transfer_s": m.get("duration_s"),
             "size_bytes": m.get("size_bytes"),
             "duration_s": m.get("video_seconds"),
-            "publication_attempts": post.get("attempts", 0),
-            "confirmed": post.get("confirmed", 0),
+            "publication_attempts": sum(x["attempts"] for x in posts),
+            "confirmed": sum(x["confirmed"] for x in posts),
             "message_id": post.get("telegram_message_id"),
             "latency_s": post.get("delivery_latency_s"),
         }
@@ -254,7 +263,7 @@ with sqlite3.connect((p / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) 
             }
         )
 for q in events:
-    if q["event"] in ("FAILED", "timeout", "missed"):
+    if q["event"] in ("FAILED", "timeout", "missed", "validator_unavailable"):
         fail.append(q)
 tick = datetime.datetime.now(datetime.UTC).isoformat()
 head = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
@@ -263,7 +272,7 @@ state = next(
     (
         e["event"]
         for e in events[::-1]
-        if e["event"] in ("RUNNING", "FAILED", "STOPPED", "COMPLETED")
+        if e["event"] in ("RUNNING", "FAILED", "STOPPED", "COMPLETED", "validator_unavailable")
     ),
     "preflight",
 )

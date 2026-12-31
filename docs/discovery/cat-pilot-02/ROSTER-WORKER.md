@@ -74,7 +74,11 @@ Preserve private files across checkouts. Never commit the state directory.
    Before each scheduled slot and each acquisition, the worker checks that both
    executables start successfully. A missing or unusable validator stops the
    worker with a `validator_unavailable` event before a new slot is reserved.
-   Restore the environment and reconcile any already reserved item before restart.
+   This event is not a terminal decision. Restore the environment, verify the
+   old worker and children have exited, and explicitly restart within the same
+   authorized window. The lock, scope, ledger and journal checks run again. A
+   previously reserved slot or item remains fenced and requires reconciliation;
+   no automatic resend or terminal-event removal is authorized.
 
    The production submission database must be readable for duplicate checks.
 2. Keep the original `live-only.sqlite3`, `confirmed.json`, `retrieved-media.json`,
@@ -136,3 +140,6 @@ The snapshot reads the ledger in read-only mode. It writes resource, schedule,
 discovery, acquisition, publication and failure summaries plus revision and
 script hashes to the private state directory. Set `ROSTER_UNIT` to include
 systemd health. Keep the archive private. It contains channel and receipt data.
+Each candidate has its own acquisition and publication row, including rejected
+fallbacks. The per-creator summary aggregates those attempts and identifies the
+confirmed receipt when one exists.

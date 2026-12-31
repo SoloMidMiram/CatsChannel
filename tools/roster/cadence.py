@@ -111,13 +111,17 @@ def check():
         raise RuntimeError("configuration or clock changed")
 
 
+class ValidatorUnavailable(RuntimeError):
+    """The operator must repair the validator environment before resuming."""
+
+
 def require_validators():
     """Stop before consuming a slot when the media tools are unavailable."""
     for name in ("ffmpeg", "ffprobe"):
         path = shutil.which(name)
         if not path:
             event("validator_unavailable", tool=name)
-            raise RuntimeError(f"validator_unavailable:{name}")
+            raise ValidatorUnavailable(f"validator_unavailable:{name}")
         try:
             result = subprocess.run(
                 [path, "-version"],
@@ -129,10 +133,10 @@ def require_validators():
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             event("validator_unavailable", tool=name)
-            raise RuntimeError(f"validator_unavailable:{name}") from error
+            raise ValidatorUnavailable(f"validator_unavailable:{name}") from error
         if result.returncode:
             event("validator_unavailable", tool=name)
-            raise RuntimeError(f"validator_unavailable:{name}")
+            raise ValidatorUnavailable(f"validator_unavailable:{name}")
 
 
 def release():
@@ -616,6 +620,10 @@ def main():
             raise RuntimeError("terminal window")
         try:
             program()
+        except ValidatorUnavailable:
+            # A manual restart still checks the lock, scope, ledger and slot journal.
+            # An already claimed slot remains fenced by audit().
+            raise SystemExit(2) from None
         except InterruptedError:
             event("STOPPED", cause="operator_or_cutoff")
         except Exception as e:  # noqa: BLE001 - record terminal worker failure

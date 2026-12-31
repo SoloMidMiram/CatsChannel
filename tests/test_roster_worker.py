@@ -1,5 +1,6 @@
 """Private roster contracts. Run under Linux without credentials or network."""
 
+import csv
 import json
 import runpy
 import subprocess
@@ -95,6 +96,35 @@ def test_validator_that_cannot_start_fails_preflight(worker, monkeypatch):
     monkeypatch.setattr(worker.subprocess, "run", Mock(side_effect=OSError("missing library")))
     with pytest.raises(RuntimeError, match="validator_unavailable:ffmpeg"):
         worker.real_require_validators()
+
+
+def test_validator_failure_can_resume_through_main_before_slot_claim(worker, monkeypatch):
+    monkeypatch.setattr(worker, "require_validators", worker.real_require_validators)
+    monkeypatch.setattr(worker.shutil, "which", lambda _: None)
+    with pytest.raises(SystemExit) as failure:
+        worker.main()
+    assert failure.value.code == 2
+    assert not list(worker.window.glob("slot-*.json"))
+    assert worker.session.index == 0
+    assert worker.rows(worker.window / "operations.jsonl")[-1]["event"] == "validator_unavailable"
+
+    monkeypatch.setattr(worker.shutil, "which", lambda _: "/ok")
+    monkeypatch.setattr(worker.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
+    worker.main()
+    assert worker.release() == 9 and worker.session.index == 7
+
+
+def test_validator_failure_after_slot_claim_cannot_resume_blindly(worker, monkeypatch):
+    checks = Mock(side_effect=[None, worker.ValidatorUnavailable("validator_unavailable:ffmpeg")])
+    monkeypatch.setattr(worker, "require_validators", checks)
+    with pytest.raises(SystemExit):
+        worker.main()
+    assert (worker.window / "slot-001.json").exists()
+    assert worker.release() == 2
+    monkeypatch.setattr(worker, "require_validators", lambda: None)
+    with pytest.raises(SystemExit):
+        worker.main()
+    assert worker.release() == 2
 
 
 def test_exclusive_and_uncertain_restart(worker):
@@ -247,6 +277,50 @@ def test_failed_download_falls_back_and_remaining_slots_continue(worker, monkeyp
     assert worker.release() == 9 and worker.session.index == 7
     assert worker.rejected_download(worker.window / "failed00000")
     assert not (worker.window / "failed00000" / "dispatch-reservation.json").exists()
+
+
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_snapshot_preserves_every_fallback_attempt(worker, monkeypatch, exhausted):
+    original_post = worker.session.post
+    original_child = worker.launch_child
+
+    def post(url, **kwargs):
+        response = original_post(url, **kwargs)
+        if url.endswith("/add") and worker.session.index == 1:
+            for index in (1, 2) if exhausted else (1,):
+                vid = f"failed{index:05}"
+                worker.session.pending[index].update(
+                    id=vid, url="https://www.youtube.com/watch?v=" + vid
+                )
+        return response
+
+    def child(script, vid, limit, owner):
+        if vid.startswith("failed"):
+            folder = worker.window / vid
+            worker.write(folder / "bot-requested.json", {"requested": True})
+            worker.write(
+                folder / "retrieved-media.json",
+                {"id": vid, "state": "rejected", "category": "telegram_download"},
+            )
+            return SimpleNamespace(returncode=1)
+        return original_child(script, vid, limit, owner)
+
+    monkeypatch.setattr(worker.session, "post", post)
+    monkeypatch.setattr(worker, "launch_child", child)
+    worker.main()
+    assert worker.release() == (8 if exhausted else 9)
+    runpy.run_module("tools.roster.snapshot_live")
+    with zipfile.ZipFile(worker.root / "live-24h.zip") as evidence:
+        downloads = list(csv.DictReader(evidence.read("downloads.csv").decode().splitlines()))
+        sources = list(csv.DictReader(evidence.read("source-results.csv").decode().splitlines()))
+        assert {x["id"] for x in downloads if x["status"] == "rejected"} == (
+            {"failed00001", "failed00002"} if exhausted else {"failed00001"}
+        )
+        row = next(x for x in sources if x["handle"] == creators[ORDER[0]]["handle"].lstrip("@"))
+        assert int(row["download_errors"]) == (2 if exhausted else 1)
+        assert int(row["confirmed"]) == (0 if exhausted else 1)
+        assert int(row["downloader_requests"]) == (2 if exhausted else 1)
+        assert json.loads(evidence.read("execution-manifest.json"))["receipts"] == worker.release()
 
 
 def test_roster_caption_uses_video_link_entity_without_visible_url():
