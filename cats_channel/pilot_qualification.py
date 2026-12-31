@@ -82,9 +82,15 @@ def qualify_acquisition(service: MediaService) -> dict:
 async def qualify_publication(service: PublicationService):
     ticket = _ticket("publication")
     destination = ticket["destination"]
+    scope = ticket.get("destination_type", "private")
+    private_channel = scope == "private_channel"
     if (
         type(destination) is not int
-        or destination <= 0
+        or scope not in ("private", "private_channel")
+        or (private_channel and not str(destination).startswith("-100"))
+        or (not private_channel and destination <= 0)
+        or (private_channel and service.transport.video_only is not True)
+        or (private_channel and str(destination) != service.transport.settings.channel_id)
         or service.destination != destination
         or service.transport.destination != destination
         or ticket["bot_id"] != service.transport.bot.id
@@ -103,7 +109,17 @@ async def qualify_publication(service: PublicationService):
             raise PermissionError("unverified submission")
     _reserve(ticket)
     chat = await service.transport.bot.get_chat(destination)
-    if chat.id != destination or chat.type != "private" or _ticket("publication") != ticket:
+    if chat.id != destination:
+        raise PermissionError("wrong destination")
+    if private_channel:
+        if chat.type != "channel" or chat.username or chat.active_usernames or chat.linked_chat_id:
+            raise PermissionError("isolated channel required")
+        member = await service.transport.bot.get_chat_member(destination, ticket["bot_id"])
+        if member.status != "administrator" or member.can_post_messages is not True:
+            raise PermissionError("channel posting unavailable")
+    elif chat.type != "private":
+        raise PermissionError("private destination required")
+    if _ticket("publication") != ticket:
         raise PermissionError("private destination required")
     # PublicationService owns the durable claim, receipt and uncertain-send reconciliation.
     return await service.approve_pilot(submission.id)

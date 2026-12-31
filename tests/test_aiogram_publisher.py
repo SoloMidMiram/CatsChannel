@@ -295,3 +295,29 @@ async def test_adapter_installs_only_destination_navigation_links():
             TelegramMessageRef(DEST, 1), token=new_reply_token(), child=TelegramMessageRef(42, 7)
         )
     assert len(session.methods) == count
+
+
+async def test_video_only_refuses_document_without_dispatch(db, tmp_path):
+    submission = await local_submission(db, tmp_path, suffix=".webm")
+    session = PublishingSession()
+    bot = Bot("123456:TEST_TOKEN", session=session)
+    adapter = AiogramPublisher(
+        bot, settings(download_dir=tmp_path), destination_chat_id=DEST, video_only=True
+    )
+    with pytest.raises(DeliveryRejected):
+        await adapter.send(submission, parent=None)
+    assert not session.methods
+    await bot.session.close()
+
+
+async def test_video_only_missing_video_receipt_is_uncertain(db, tmp_path):
+    submission = await local_submission(db, tmp_path)
+    session = PublishingSession()
+    bot = Bot("123456:TEST_TOKEN", session=session)
+    adapter = AiogramPublisher(
+        bot, settings(download_dir=tmp_path), destination_chat_id=DEST, video_only=True
+    )
+    with pytest.raises(RuntimeError, match="unverified video receipt"):
+        await adapter.send(submission, parent=None)
+    assert len(session.methods) == 1 and isinstance(session.methods[0], SendVideo)
+    await bot.session.close()

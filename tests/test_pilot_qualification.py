@@ -104,3 +104,48 @@ async def test_publication_requires_separate_rights_and_private_chat(ticket):
     with pytest.raises(FileExistsError):
         await pilot.qualify_publication(service)
     service.approve_pilot.assert_awaited_once_with("item")
+
+
+@pytest.mark.parametrize(
+    "failure", ["public", "linked", "group", "permission", "document", "mismatch", None]
+)
+async def test_pinned_private_channel(ticket, failure):
+    service = Mock(destination=123)
+    service.transport.destination = 123
+    service.transport.bot.id = 456
+    service.transport.bot.get_chat = AsyncMock(return_value=SimpleNamespace(id=123, type="private"))
+    service.approve_pilot = AsyncMock(return_value=SimpleNamespace(state="confirmed"))
+    uow = AsyncMock()
+    service.unit_of_work.return_value = uow
+    uow.__aenter__.return_value.submissions.get.return_value = SimpleNamespace(
+        id="item",
+        status="validated",
+        source_media_id="abcdefghijk",
+        validation_evidence={"full_decode": True, "sha256": "a" * 64},
+    )
+
+    destination = -10012345
+    service.destination = destination
+    service.transport.destination = destination
+    service.transport.video_only = failure != "document"
+    service.transport.settings.channel_id = str(destination)
+    service.transport.bot.get_chat.return_value = SimpleNamespace(
+        id=destination + int(failure == "mismatch"),
+        type="group" if failure == "group" else "channel",
+        username="public" if failure == "public" else None,
+        active_usernames=[],
+        linked_chat_id=123 if failure == "linked" else None,
+    )
+    service.transport.bot.get_chat_member = AsyncMock(
+        return_value=SimpleNamespace(
+            status="administrator", can_post_messages=failure != "permission"
+        )
+    )
+    ticket("publication", destination=destination, destination_type="private_channel")
+    if failure:
+        with pytest.raises(PermissionError):
+            await pilot.qualify_publication(service)
+        service.approve_pilot.assert_not_called()
+    else:
+        await pilot.qualify_publication(service)
+        service.approve_pilot.assert_awaited_once_with("item")

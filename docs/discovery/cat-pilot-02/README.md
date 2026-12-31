@@ -1,6 +1,8 @@
 # CAT-PILOT-02 · owner-controlled qualification
 
-Start with the [launch checklist](DAY.md), [runbook](RUNBOOK.md) and
+See the [live private delivery checkpoint](PRIVATE-WINDOW.md) for the separate roster run.
+
+For the metadata worker start with the [launch checklist](DAY.md), [runbook](RUNBOOK.md) and
 [mode boundaries and risks](CLEARANCE.md). The worker is an explicit one-shot
 Linux process. No scheduler, timer or bot can activate it.
 

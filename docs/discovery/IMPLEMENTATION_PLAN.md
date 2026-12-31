@@ -98,3 +98,10 @@ supersede earlier pilot request packets. #51 tracks use and deletion risks.
 criteria and #9 owns host qualification. #22 requires separate item-specific
 acquisition and publication rights and qualification. Source integration follows
 #63, #64, #65 with revalidation after changes to the stack.
+
+### Private roster delivery follow-up
+
+The [live checkpoint](cat-pilot-02/PRIVATE-WINDOW.md) covers the separate owner-run
+workflow. Use the latest unposted eligible Short for each available creator.
+The 24-hour private cadence differs from the #21 four-hour scheduling contract.
+Keep one publication per creator and nine total including the qualification item.
