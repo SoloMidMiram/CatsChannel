@@ -203,12 +203,14 @@ def offline_window():
             from tools.roster import cadence as worker
 
             worker.real_fetch_metadata = worker.fetch_metadata
+            worker.real_require_validators = worker.require_validators
             try:
                 with patch.multiple(
                     worker,
                     time=clock,
                     session=queue,
                     sample=lambda: None,
+                    require_validators=lambda: None,
                     fetch_metadata=metadata,
                     launch_child=boundary,
                 ):

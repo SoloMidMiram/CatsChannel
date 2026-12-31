@@ -71,6 +71,11 @@ Preserve private files across checkouts. Never commit the state directory.
    Telethon session, FFmpeg and ffprobe on PATH and an exclusive loopback MeTube
    instance matching the pending-list contract. Use a clean process environment.
 
+   Before each scheduled slot and each acquisition, the worker checks that both
+   executables start successfully. A missing or unusable validator stops the
+   worker with a `validator_unavailable` event before a new slot is reserved.
+   Restore the environment and reconcile any already reserved item before restart.
+
    The production submission database must be readable for duplicate checks.
 2. Keep the original `live-only.sqlite3`, `confirmed.json`, `retrieved-media.json`,
    `metube-feeds.jsonl`, `metube-last.jsonl`, `bot.json` and `unstage-proof.json`.

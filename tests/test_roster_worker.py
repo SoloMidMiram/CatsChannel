@@ -70,6 +70,33 @@ def test_revoke_scope(worker):
         worker.authorize()
 
 
+@pytest.mark.parametrize("missing", ["ffmpeg", "ffprobe"])
+def test_missing_validator_stops_before_slot_and_allows_resume(worker, monkeypatch, missing):
+    monkeypatch.setattr(worker, "require_validators", worker.real_require_validators)
+    monkeypatch.setattr(worker.shutil, "which", lambda name: None if name == missing else "/ok")
+    monkeypatch.setattr(worker.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0))
+    worker.baseline = worker.time.time() - worker.time.monotonic()
+    worker.time.now = worker.read(worker.window / "cadence.json")["due"][0]
+    with pytest.raises(RuntimeError, match="validator_unavailable:" + missing):
+        worker.process(1, ORDER[0])
+    assert worker.session.index == 0
+    assert not (worker.window / "slot-001.json").exists()
+    assert worker.rows(worker.window / "operations.jsonl")[-1]["tool"] == missing
+    monkeypatch.setattr(worker.shutil, "which", lambda name: "/ok")
+    with (worker.root / "worker.lock").open("a") as owner:
+        fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        worker.owner = owner
+        assert worker.process(1, ORDER[0])
+    assert worker.release() == 3
+
+
+def test_validator_that_cannot_start_fails_preflight(worker, monkeypatch):
+    monkeypatch.setattr(worker.shutil, "which", lambda name: "/broken")
+    monkeypatch.setattr(worker.subprocess, "run", Mock(side_effect=OSError("missing library")))
+    with pytest.raises(RuntimeError, match="validator_unavailable:ffmpeg"):
+        worker.real_require_validators()
+
+
 def test_exclusive_and_uncertain_restart(worker):
     with (worker.root / "worker.lock").open("a") as owner:
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)

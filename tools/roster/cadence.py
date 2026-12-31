@@ -111,6 +111,30 @@ def check():
         raise RuntimeError("configuration or clock changed")
 
 
+def require_validators():
+    """Stop before consuming a slot when the media tools are unavailable."""
+    for name in ("ffmpeg", "ffprobe"):
+        path = shutil.which(name)
+        if not path:
+            event("validator_unavailable", tool=name)
+            raise RuntimeError(f"validator_unavailable:{name}")
+        try:
+            result = subprocess.run(
+                [path, "-version"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            event("validator_unavailable", tool=name)
+            raise RuntimeError(f"validator_unavailable:{name}") from error
+        if result.returncode:
+            event("validator_unavailable", tool=name)
+            raise RuntimeError(f"validator_unavailable:{name}")
+
+
 def release():
     with sqlite3.connect((root / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
         assert db.execute("pragma quick_check").fetchone() == ("ok",)
@@ -338,6 +362,7 @@ def run_item(c, vid, vids, meta, idx):
     if not eligible(c, vid, meta):
         raise ValueError("ineligible item")
     check()
+    require_validators()
     if release() >= 9 or time.time() + 500 > deadline:
         return
     if vid not in vids or len(vids) > 3:
@@ -373,6 +398,7 @@ def run_item(c, vid, vids, meta, idx):
     try:
         child("request_roster.py", vid, 255)
     except RuntimeError:
+        require_validators()
         if not rejected_download(dest):
             raise
         release()
@@ -483,6 +509,7 @@ def process(idx, j):
     c = creators[j]
     assert c["channel_id"] not in used()
     check()
+    require_validators()
     sample()
     write(
         window / f"slot-{idx:03}.json",
