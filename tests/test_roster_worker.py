@@ -1,0 +1,187 @@
+"""Private roster contracts. Run under Linux without credentials or network."""
+
+import json
+import runpy
+import subprocess
+import sys
+import zipfile
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+pytest.importorskip("fcntl")
+import fcntl
+
+from tools.roster import runtime
+from tools.roster.replay import offline_window
+from tools.roster.schedule import ORDER, REPO, creators
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    def offline(*args, **kwargs):
+        pytest.fail("unexpected network request")
+
+    monkeypatch.setattr("socket.socket.connect", offline)
+    with offline_window() as worker:
+        yield worker
+
+
+def test_clean_checkout_and_optimized_guard():
+    cmd = [sys.executable, "-I", str(REPO / "tools/roster/pilot.py"), "replay"]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    assert "nine" in result.stdout
+    assert (
+        subprocess.run([cmd[0], "-O", *cmd[1:]], capture_output=True, check=False).returncode != 0
+    )
+
+
+def test_full_cap_receipts_and_terminal_restart(worker, monkeypatch):
+    worker.main()
+    assert worker.release() == 9 and len(worker.used()) == 8 and worker.session.index == 7
+    assert len(list(worker.window.glob("*/dispatch-reservation.json"))) == 7
+    with pytest.raises(RuntimeError, match="terminal"):
+        worker.main()
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    runpy.run_module("tools.roster.snapshot_live")
+    with zipfile.ZipFile(worker.root / "live-24h.zip") as evidence:
+        assert json.loads(evidence.read("execution-manifest.json"))["receipts"] == 9
+        assert len(evidence.read("schedule.csv").splitlines()) == 8
+        assert all(n.endswith((".md", ".csv", ".json")) for n in evidence.namelist())
+
+
+def test_stop_and_deadline(worker):
+    stop = worker.window / "STOP"
+    stop.touch()
+    with pytest.raises(InterruptedError):
+        runtime.authorize()
+    stop.unlink()
+    worker.time.now = worker.deadline
+    with pytest.raises(InterruptedError):
+        runtime.authorize()
+    assert worker.session.index == 0
+
+
+def test_revoke_scope(worker):
+    worker.authorize()
+    (worker.root / "authorization.json").write_text("{}")
+    with pytest.raises(PermissionError):
+        worker.authorize()
+
+
+def test_exclusive_and_uncertain_restart(worker):
+    with (worker.root / "worker.lock").open("a") as owner:
+        fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(BlockingIOError):
+            worker.main()
+    orphan = worker.window / "unresolved"
+    orphan.mkdir()
+    (orphan / "dispatch-reservation.json").touch()
+    with pytest.raises(SystemExit):
+        worker.main()
+    assert worker.session.index == 0
+
+
+def test_failed_send_cannot_retry(worker, monkeypatch):
+    original = worker.launch_child
+
+    def uncertain(script, vid, limit, owner):
+        if script == "dispatch_roster.py":
+            (worker.window / vid / "dispatch-reservation.json").touch()
+            return SimpleNamespace(returncode=2)
+        return original(script, vid, limit, owner)
+
+    monkeypatch.setattr(worker, "launch_child", uncertain)
+    with pytest.raises(SystemExit):
+        worker.main()
+    assert worker.release() == 2 and worker.session.index == 1
+    with pytest.raises(RuntimeError):
+        worker.main()
+
+
+def test_incomplete_slot_and_queue_contention(worker, monkeypatch):
+    worker.baseline = worker.time.time() - worker.time.monotonic()
+    (worker.window / "slot-001.json").touch()
+    with pytest.raises(AssertionError):
+        worker.audit()
+    monkeypatch.setattr(
+        worker, "history", lambda: {"queue": [{"id": "other"}], "done": [], "pending": []}
+    )
+    with pytest.raises(RuntimeError):
+        worker.discover(creators[0], 1)
+    assert worker.session.index == 0
+
+
+def test_metadata_command_and_identity(worker, monkeypatch):
+    worker.baseline = worker.time.time() - worker.time.monotonic()
+    source = creators[ORDER[0]]
+    vid = "example0000"
+    command = Mock(
+        return_value=SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps(
+                {"id": vid, "title": "Title", "channel_id": source["channel_id"], "duration": 24}
+            ),
+        )
+    )
+    monkeypatch.setattr(subprocess, "run", command)
+    info = worker.real_fetch_metadata(vid)
+    args = command.call_args.args[0]
+    assert {"--skip-download", "--simulate", "--ignore-config", "--no-playlist"} <= set(args)
+    assert worker.eligible(source, vid, info)
+    for change in (
+        {"channel_id": None},
+        {"duration": 61},
+        {"live_status": "is_live"},
+        {"metadata_only": False},
+    ):
+        assert not worker.eligible(source, vid, {**info, **change})
+
+
+def test_stage_import_and_double_send_fence(worker, monkeypatch):
+    import hashlib
+
+    from aiogram.methods import SendVideo
+    from aiogram.types import BufferedInputFile
+
+    folder = worker.window / "example0000"
+    folder.mkdir()
+    source = creators[ORDER[0]]
+    worker.write(
+        folder / "owner-item.json",
+        {
+            "channel_id": source["channel_id"],
+            "video_id": folder.name,
+            "playlist": [folder.name],
+            "rights": True,
+        },
+    )
+    monkeypatch.setattr(runtime, "item_dir", lambda: folder)
+    monkeypatch.setattr("time.time", worker.time.time)
+    for name in ("request_roster", "dispatch_roster"):
+        module = runpy.run_module("tools.roster." + name)
+        assert callable(module["main"])
+    receipt = module["TelegramReceipt"]()
+    context = receipt.__call__.__globals__
+    body = b"simulated"
+    digest = hashlib.sha256(body).hexdigest()
+    context.update(
+        destination=-100123,
+        approval={"sha256": digest},
+        media={"sha256": digest, "bytes": len(body)},
+        verify_policy=lambda: None,
+        play={"width": 10, "height": 10, "duration_seconds": 3},
+        meta={"title": "fixture"},
+        shot=source,
+        vid=folder.name,
+    )
+    send = AsyncMock(side_effect=TimeoutError)
+    method = SendVideo(chat_id=-100123, video=BufferedInputFile(body, filename="fixture.mp4"))
+    import asyncio
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(receipt(send, None, method))
+    with pytest.raises(FileExistsError):
+        asyncio.run(receipt(send, None, method))
+    assert send.await_count == 1
