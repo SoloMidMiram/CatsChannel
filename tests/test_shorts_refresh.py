@@ -166,3 +166,17 @@ async def test_missing_short_updates_catalog_but_cannot_select_an_inferred_creat
     assert await catalog.resolve_short(path, VIDEO, (FIRST, SECOND)) is None
     assert catalog.lookup_short(path, "abcdefghijl").channel == "channel/" + SECOND
     assert fetch.await_count == 2
+
+
+async def test_block_latch_prevents_cached_relay_until_operator_reset(tmp_path, monkeypatch):
+    path = tmp_path / "catalog"
+    path.write_text(json.dumps(entry(VIDEO, FIRST)))
+    path.with_name(path.name + ".blocked").touch()
+    fetch = AsyncMock()
+    monkeypatch.setattr(catalog, "_listing", fetch)
+    for creators in [(FIRST,), ()]:
+        with pytest.raises(catalog.ListingBlocked):
+            await catalog.resolve_short(path, VIDEO, creators)
+    fetch.assert_not_called()
+    path.with_name(path.name + ".blocked").unlink()
+    assert (await catalog.resolve_short(path, VIDEO, (FIRST,))).channel == "channel/" + FIRST

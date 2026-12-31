@@ -186,6 +186,9 @@ async def resolve_short(
     path: Path, video_id: str, creators: tuple[str, ...]
 ) -> ShortMetadata | None:
     """Called under the single poller's media gate. Never guess a creator on a miss."""
+    latch = path.with_name(path.name + ".blocked")
+    if latch.exists():
+        raise ListingBlocked
     cached = await asyncio.to_thread(lookup_short, path, video_id)
     if not creators:
         return cached
@@ -193,9 +196,6 @@ async def resolve_short(
         if cached.channel not in {f"channel/{creator}" for creator in creators}:
             raise ListingUnavailable
         return cached
-    latch = path.with_name(path.name + ".blocked")
-    if latch.exists():
-        raise ListingBlocked
     try:
         updates = {}
         for creator in creators:
