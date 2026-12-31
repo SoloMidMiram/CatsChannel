@@ -480,7 +480,8 @@ async def test_auto_chains_through_review_and_publication(
 
     async def relay(_cfg, _bot, _name, _text, _date, marker, current):
         assert await current()
-        assert _text == f"https://youtube.com/shorts/{n:011d}"
+        assert _text == event.message.text
+        assert _text.splitlines()[0] == f"https://youtube.com/shorts/{n:011d}"
         receipt = message_update(update_id=mid + 1, caption=marker, video=clip)
         receipt = receipt.model_copy(
             update={

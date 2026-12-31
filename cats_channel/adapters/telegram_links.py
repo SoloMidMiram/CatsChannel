@@ -190,13 +190,11 @@ async def relay_link(
     date: datetime,
     marker: str,
     is_current,
-    original_text: str | None = None,
 ) -> RelayVideo:
     """Return expected bytes and whether the external result lacked a reply association."""
-    if not direct_link(text):
+    video_url = text.split("\n", 1)[0]
+    if not direct_link(video_url):
         raise MediaError(code="invalid_url")
-    if original_text is None:
-        original_text = text
     settings.require_telegram_client()
     if not settings.telegram_session_file.is_file():
         raise MediaError(code="telegram_login")
@@ -211,11 +209,11 @@ async def relay_link(
                             settings,
                             bot_id,
                             username,
-                            text,
+                            video_url,
                             date,
                             marker,
                             is_current,
-                            original_text,
+                            text,
                         ),
                         timeout=None,
                     )

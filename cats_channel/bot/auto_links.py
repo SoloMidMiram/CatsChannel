@@ -142,11 +142,10 @@ class PrivateLinkRelay:
                     self.settings,
                     bot.id,
                     me.username,
-                    text,
+                    message.text,
                     message.date,
                     marker,
                     lease.is_current,
-                    original_text=message.text,
                 )
                 received = await asyncio.wait_for(future, timeout=15)
                 if (

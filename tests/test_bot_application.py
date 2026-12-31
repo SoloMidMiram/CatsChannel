@@ -522,10 +522,10 @@ async def test_auto_link_only_private_original_once_and_return_by_reference(
     app = create_bot_application(config, media_service=service)
     url = "https://youtu.be/abcd1234567?si=example" + hint
 
-    async def relay(config, bot_id, name, text, date, marker, is_current, original_text=None):
+    async def relay(config, bot_id, name, text, date, marker, is_current):
         assert await is_current()
         assert name == "cats_test_bot" and bot_id == bot.id
-        assert text == url.splitlines()[0] and original_text == url
+        assert text == url
         receipt = update("placeholder", update_id=3, reply_video=True)
         receipt = receipt.model_copy(
             update={
