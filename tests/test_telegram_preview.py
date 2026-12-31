@@ -187,6 +187,7 @@ async def test_over_budget_rejected_before_io(pilot, size, duration):
     "kind",
     [
         "native",
+        "native_hint",
         "embed",
         "unthreaded",
         "restricted",
@@ -218,13 +219,13 @@ async def test_auto_reference_only_relay(pilot, monkeypatch, kind):
         telegram_api_hash="synthetic",
         telethon_session="unused",
     )
-    message.raw_text = URL
+    message.raw_text = URL + "\n@Cats" if kind == "native_hint" else URL
     page = message.media.webpage
     page.embed_url = "https://example.invalid"
     page.title = "Soft paws"
     page.author = "Kitten friends"
     doc = document()
-    if kind == "native":
+    if kind in {"native", "native_hint"}:
         page.document = doc
     if kind == "mismatch":
         page.url = "https://youtu.be/01234567890"
@@ -277,11 +278,21 @@ async def test_auto_reference_only_relay(pilot, monkeypatch, kind):
         with monkeypatch.context() as patch:
             patch.setattr(type(client), "__call__", rpc, raising=False)
             return await links._relay(
-                transport, config, 10, "cats_bot", URL, DATE, "marker", is_current
+                transport,
+                config,
+                10,
+                "cats_bot",
+                URL,
+                DATE,
+                "marker",
+                is_current,
+                message.raw_text,
             )
 
-    if kind in {"native", "embed", "unthreaded", "pending"}:
-        expected = {"native": "preview", "unthreaded": "unthreaded"}.get(kind, "reply")
+    if kind in {"native", "native_hint", "embed", "unthreaded", "pending"}:
+        expected = {"native": "preview", "native_hint": "preview", "unthreaded": "unthreaded"}.get(
+            kind, "reply"
+        )
         result = await perform()
         assert result.size == SIZE and result.correlation == expected
         assert result.title == (None if kind == "pending" else "Soft paws")
@@ -293,7 +304,7 @@ async def test_auto_reference_only_relay(pilot, monkeypatch, kind):
                 "views": 3000,
                 "comments": 5,
             }
-        if kind in {"native", "unthreaded"}:
+        if kind in {"native", "native_hint", "unthreaded"}:
             assert result.details == {"channel_name": "Kitten friends"}
         rpc.assert_awaited_once()
         request = rpc.await_args.args[0]
@@ -304,7 +315,7 @@ async def test_auto_reference_only_relay(pilot, monkeypatch, kind):
         with pytest.raises((MediaError, TimeoutError)):
             await perform()
         rpc.assert_not_called()
-    if kind in {"native", "mismatch"}:
+    if kind in {"native", "native_hint", "mismatch"}:
         conversation.send_message.assert_not_called()
     else:
         conversation.send_message.assert_awaited_once_with(
