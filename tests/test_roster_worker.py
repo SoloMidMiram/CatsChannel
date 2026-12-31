@@ -185,3 +185,31 @@ def test_stage_import_and_double_send_fence(worker, monkeypatch):
     with pytest.raises(FileExistsError):
         asyncio.run(receipt(send, None, method))
     assert send.await_count == 1
+
+
+def test_failed_download_falls_back_and_remaining_slots_continue(worker, monkeypatch):
+    original_post = worker.session.post
+    original_child = worker.launch_child
+
+    def post(url, **kwargs):
+        response = original_post(url, **kwargs)
+        if url.endswith("/add") and worker.session.index == 1:
+            item = worker.session.pending[1]
+            item.update(id="failed00000", url="https://www.youtube.com/watch?v=failed00000")
+        return response
+
+    def child(script, vid, limit, owner):
+        if vid == "failed00000":
+            worker.write(
+                worker.window / vid / "retrieved-media.json",
+                {"state": "rejected", "category": "telegram_download"},
+            )
+            return SimpleNamespace(returncode=1)
+        return original_child(script, vid, limit, owner)
+
+    monkeypatch.setattr(worker.session, "post", post)
+    monkeypatch.setattr(worker, "launch_child", child)
+    worker.main()
+    assert worker.release() == 9 and worker.session.index == 7
+    assert worker.rejected_download(worker.window / "failed00000")
+    assert not (worker.window / "failed00000" / "dispatch-reservation.json").exists()

@@ -113,6 +113,8 @@ A state-root `STOP` file blocks further work. Stop the entire unit for an
 in-flight emergency. Revoke the dedicated Telegram session and bot token
 at the provider when withdrawing credential access. Inspect both Telegram and
 the isolated ledger before resolving a send with an unknown outcome.
+A rejected acquisition with no submission, delivery reservation or receipt advances to the next unattempted candidate in the three-item list. Validation, size and download failures retain their evidence. Subscription, credentials, missing results, timeouts and uncertain deliveries still require reconciliation. Exhausting the list records an empty slot and continues.
+
 The worker rejects unfinished reservations, ledger disagreement and terminal
 journals. A completed slot is skipped on restart. A quota of nine counts the
 opening qualification, even when a channel has no eligible item.

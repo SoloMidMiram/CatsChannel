@@ -229,9 +229,9 @@ def discover(c, idx):
     assert len(current) <= 3 and all(
         x["status"] == "pending"
         and x["playlist_item_limit"] == 3
-        and x["quality"] == "360"
+        and (x["quality"] == "360")
         and re.fullmatch("[A-Za-z0-9_-]{11}", x["id"])
-        and x["id"] in x["url"]
+        and (x["id"] in x["url"])
         and x["url"].startswith("https://www.youtube.com/")
         for x in current
     )
@@ -268,7 +268,7 @@ def discover(c, idx):
         assert (
             response.status_code == 200
             and known == {key(v) for bucket in final.values() for v in bucket}
-            and not final["queue"]
+            and (not final["queue"])
         )
     assert res.status_code not in (401, 403, 429) and res.status_code < 500
     if ack != "ok":
@@ -297,6 +297,43 @@ def child(script, vid, max_s):
         raise RuntimeError("one-shot failed")
 
 
+def rejected_download(folder):
+    report = folder / "retrieved-media.json"
+    if not report.is_file():
+        return False
+    data = read(report)
+    if data.get("state") != "rejected" or data.get("category") not in (
+        "telegram_download",
+        "telegram_bot_flow",
+        "format_unavailable",
+        "media_validation",
+        "upload_limit",
+        "download_output",
+    ):
+        return False
+    if any(
+        (folder / name).exists()
+        for name in (
+            "downloader-paused.json",
+            "submission-ready.json",
+            "intent-placed.json",
+            "dispatch-reservation.json",
+            "telegram-receipt.json",
+            "confirmed.json",
+        )
+    ):
+        return False
+    with sqlite3.connect(
+        (root / "live-only.sqlite3").resolve().as_uri() + "?mode=ro", uri=True
+    ) as db:
+        return (
+            db.execute(
+                "select 1 from cat_video_submissions where source_media_id=?", (folder.name,)
+            ).fetchone()
+            is None
+        )
+
+
 def run_item(c, vid, vids, meta, idx):
     if not eligible(c, vid, meta):
         raise ValueError("ineligible item")
@@ -308,7 +345,9 @@ def run_item(c, vid, vids, meta, idx):
     assert not list(window.glob("*/downloader-paused.json"))
     for file in window.glob("*/owner-item.json"):
         q = read(file)
-        if q["channel_id"] == c["channel_id"] or vid == q["video_id"]:
+        if (q["channel_id"] == c["channel_id"] and not rejected_download(file.parent)) or vid == q[
+            "video_id"
+        ]:
             return
     with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
         if db.execute(
@@ -316,7 +355,7 @@ def run_item(c, vid, vids, meta, idx):
         ).fetchone():
             return
     dest = window / vid
-    dest.mkdir(mode=0o700)
+    dest.mkdir(mode=448)
     write(
         dest / "owner-item.json",
         {
@@ -331,15 +370,22 @@ def run_item(c, vid, vids, meta, idx):
     )
     write(dest / "info-only.jsonl", meta)
     event("candidate", source=c["handle"], video=vid, slot=idx)
-    child("request_roster.py", vid, 255)
+    try:
+        child("request_roster.py", vid, 255)
+    except RuntimeError:
+        if not rejected_download(dest):
+            raise
+        release()
+        event("download_rejected", video=vid, source=c["handle"], slot=idx)
+        return
     m = read(dest / "retrieved-media.json")
-    assert m["state"] == "verified" and m["id"] == vid and m["bytes"] > 0
+    assert m["state"] == "verified" and m["id"] == vid and (m["bytes"] > 0)
     assert m["playback"]["video_codec"] == "h264" and m["playback"]["audio_codecs"] == ["aac"]
     assert m["sha256"] != read(root / "retrieved-media.json")["sha256"]
     assert not any(
         m["sha256"] == read(q)["sha256"]
         for q in window.glob("*/retrieved-media.json")
-        if q.parent != dest
+        if q.parent != dest and read(q).get("state") == "verified"
     )
     child("dispatch_roster.py", vid, 200)
     receipt = read(dest / "telegram-receipt.json")
@@ -347,9 +393,9 @@ def run_item(c, vid, vids, meta, idx):
     assert (
         final["status"] == "confirmed"
         and final["item"] == vid
-        and receipt["id"] == final["id"]
+        and (receipt["id"] == final["id"])
         and receipt["video"]
-        and receipt["size"] == m["bytes"]
+        and (receipt["size"] == m["bytes"])
     )
     event(
         "receipt", slot=idx, item=vid, source=c["handle"], message_id=receipt["id"], total=release()
@@ -379,10 +425,10 @@ def eligible(c, v, meta):
     return (
         meta.get("video") == v
         and bool(meta.get("title"))
-        and meta.get("metadata_only") is True
-        and meta.get("channel_id") == c["channel_id"]
+        and (meta.get("metadata_only") is True)
+        and (meta.get("channel_id") == c["channel_id"])
         and (meta.get("duration") is None or 0 < meta["duration"] <= 60)
-        and meta.get("live_status") not in ("is_live", "is_upcoming")
+        and (meta.get("live_status") not in ("is_live", "is_upcoming"))
     )
 
 
@@ -415,6 +461,9 @@ def candidate(c, vids, idx):
         event("selected", source=c["handle"], video=v, slot=idx, rank_in_list=vids.index(v) + 1)
         before = release()
         run_item(c, v, vids, meta, idx)
+        if rejected_download(window / v):
+            assert release() == before
+            continue
         if release() != before + 1:
             raise RuntimeError("unconfirmed publication")
         write(
@@ -452,16 +501,18 @@ def process(idx, j):
 def audit():
     check()
     assert (
-        release() <= 9 and cfg["deadline"] - cfg["start"] == 86400 and cfg["max_publications"] == 9
+        release() <= 9
+        and cfg["deadline"] - cfg["start"] == 86400
+        and (cfg["max_publications"] == 9)
     )
     assert (window / "cadence.json").exists()
     assert not list(window.glob("*/downloader-paused.json"))
     for x in window.glob("*/dispatch-reservation.json"):
-        assert (x.parent / "confirmed.json").is_file()
+        assert (x.parent / "confirmed.json").is_file() or rejected_download(x.parent)
     for x in window.glob("*/retrieve-existing.json"):
-        assert (x.parent / "confirmed.json").is_file()
+        assert (x.parent / "confirmed.json").is_file() or rejected_download(x.parent)
     for x in window.glob("*/owner-item.json"):
-        assert (x.parent / "confirmed.json").is_file()
+        assert (x.parent / "confirmed.json").is_file() or rejected_download(x.parent)
     for x in window.glob("slot-*.json"):
         assert (window / x.name.replace("slot-", "settled-")).is_file()
 
@@ -470,10 +521,12 @@ def program():
     validate(cfg, read(window / "cadence.json"))
     initial()
     plan = read(window / "cadence.json")
-    assert plan["deadline"] == deadline and plan["start"] == cfg["start"] and len(plan["due"]) == 7
+    assert (
+        plan["deadline"] == deadline and plan["start"] == cfg["start"] and (len(plan["due"]) == 7)
+    )
     assert len(set(plan["order"])) == 7
     assert (
-        all(b - a >= 3600 for a, b in zip(plan["due"], plan["due"][1:]))
+        all((b - a >= 3600 for a, b in zip(plan["due"], plan["due"][1:])))
         and plan["due"][-1] < deadline - 720
     )
     audit()
@@ -524,7 +577,7 @@ def program():
 def main():
     if not __debug__:
         raise RuntimeError("assertions required")
-    os.umask(0o077)
+    os.umask(63)
     global owner, baseline
     baseline = time.time() - time.monotonic()
     with (root / "worker.lock").open("a") as owner:
@@ -538,7 +591,7 @@ def main():
             program()
         except InterruptedError:
             event("STOPPED", cause="operator_or_cutoff")
-        except Exception as e:  # noqa: BLE001 - terminal state for any worker failure
+        except Exception as e:  # noqa: BLE001 - record terminal worker failure
             import traceback
 
             event(
