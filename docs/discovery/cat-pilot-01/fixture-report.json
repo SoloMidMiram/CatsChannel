@@ -1,0 +1,115 @@
+{
+  "plan": {
+    "pilot": "CAT-PILOT-01",
+    "mode": "fixture_only",
+    "start_virtual": "2026-01-01T00:00:00+00:00",
+    "deadline_virtual": "2026-01-02T00:00:00+00:00",
+    "interval_hours": 4,
+    "creator_limit": 2,
+    "rows_per_creator": 30,
+    "acquisition_limit": 0,
+    "publication_limit": 0,
+    "network": "no external adapters"
+  },
+  "cycles": [
+    {
+      "slot": 0,
+      "virtual_utc": "2026-01-01T00:00:00+00:00",
+      "examined": [
+        20,
+        20
+      ],
+      "unique_total": 40,
+      "published": 0,
+      "acquired": 0,
+      "network_requests": 0,
+      "cpu_seconds": 0.276285859,
+      "elapsed_seconds": 0.5364980211015791,
+      "peak_rss_kib": 66396,
+      "fixture_db_bytes": 303104
+    },
+    {
+      "slot": 1,
+      "virtual_utc": "2026-01-01T04:00:00+00:00",
+      "examined": [
+        20,
+        20
+      ],
+      "unique_total": 40,
+      "published": 0,
+      "acquired": 0,
+      "network_requests": 0,
+      "cpu_seconds": 0.15904375300000007,
+      "elapsed_seconds": 0.308494979981333,
+      "peak_rss_kib": 66396,
+      "fixture_db_bytes": 323584
+    },
+    {
+      "slot": 2,
+      "virtual_utc": "2026-01-01T08:00:00+00:00",
+      "examined": [
+        20,
+        20
+      ],
+      "unique_total": 40,
+      "published": 0,
+      "acquired": 0,
+      "network_requests": 0,
+      "cpu_seconds": 0.16441481800000002,
+      "elapsed_seconds": 0.3329994610976428,
+      "peak_rss_kib": 66864,
+      "fixture_db_bytes": 344064
+    },
+    {
+      "slot": 3,
+      "virtual_utc": "2026-01-01T12:00:00+00:00",
+      "examined": [
+        20,
+        20
+      ],
+      "unique_total": 40,
+      "published": 0,
+      "acquired": 0,
+      "network_requests": 0,
+      "cpu_seconds": 0.165197783,
+      "elapsed_seconds": 0.37679360317997634,
+      "peak_rss_kib": 66864,
+      "fixture_db_bytes": 364544
+    },
+    {
+      "slot": 4,
+      "virtual_utc": "2026-01-01T16:00:00+00:00",
+      "examined": [
+        20,
+        20
+      ],
+      "unique_total": 40,
+      "published": 0,
+      "acquired": 0,
+      "network_requests": 0,
+      "cpu_seconds": 0.14942309499999995,
+      "elapsed_seconds": 0.3009391811210662,
+      "peak_rss_kib": 67376,
+      "fixture_db_bytes": 380928
+    },
+    {
+      "slot": 5,
+      "virtual_utc": "2026-01-01T20:00:00+00:00",
+      "examined": [
+        20,
+        20
+      ],
+      "unique_total": 40,
+      "published": 0,
+      "acquired": 0,
+      "network_requests": 0,
+      "cpu_seconds": 0.15510684499999994,
+      "elapsed_seconds": 0.25800163415260613,
+      "peak_rss_kib": 67504,
+      "fixture_db_bytes": 397312
+    }
+  ],
+  "stopped": false,
+  "complete": true,
+  "failures": []
+}

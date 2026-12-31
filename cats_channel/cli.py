@@ -47,6 +47,10 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["pilot"]:
+        from .pilot.cli import main as pilot
+
+        return pilot(sys.argv[2:])
     if sys.argv[1:2] == ["discover"]:
         from .discovery.cli import main as discover
 

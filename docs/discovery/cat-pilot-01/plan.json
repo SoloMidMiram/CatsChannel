@@ -1,0 +1,103 @@
+{
+  "pilot": "CAT-PILOT-01",
+  "status": "BLOCKED",
+  "mode": "discovery_only_proposed",
+  "enabled": false,
+  "live_provider": null,
+  "authorized_revision": null,
+  "approved_start_utc": null,
+  "deadline_utc": null,
+  "requested_destination": null,
+  "duration_hours": 24,
+  "max_shorts_per_creator": 30,
+  "effective_publications": 0,
+  "effective_acquisitions": 0,
+  "max_video_bytes": 20971520,
+  "max_duration_seconds": 60,
+  "acquisition_concurrency": 1,
+  "require_hosted_telegram_reference": true,
+  "local_media": false,
+  "ffmpeg": false,
+  "payments": false,
+  "auto_approve": false,
+  "retry_ambiguous": false,
+  "target_revision": null,
+  "observed_checkout_parent": "cc7762c2db6f65f16ab3c00b8fbf27f78f50ee9b",
+  "configuration_approved": false,
+  "rights_clearance": false,
+  "metadata_clearance": false,
+  "subscriptions_allowed": false,
+  "media_downloads_allowed": false,
+  "permitted_live_requests": 0,
+  "max_concurrent_workers": 1,
+  "dedup_keys": [
+    "provider+video_id",
+    "bot+file_unique_id"
+  ],
+  "start_command": null,
+  "nine_creator_discovery": {
+    "enabled": false,
+    "interval_hours": 4,
+    "creator_count": 9,
+    "max_concurrent_scans": 1,
+    "missed_slots": "skip",
+    "publication_limit": 0,
+    "acquisition_limit": 0,
+    "creators_in_slot_order": [
+      {
+        "handle": "@ThatLittlePuff",
+        "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw"
+      },
+      {
+        "handle": "@OscarsFunnyWorld",
+        "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A"
+      },
+      {
+        "handle": "@ChefCatChangAn666",
+        "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A"
+      },
+      {
+        "handle": "@Kittisaurus",
+        "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ"
+      },
+      {
+        "handle": "@OwlKitty",
+        "channel_id": "UCpLQXR116cLVUa1LRY8KS4w"
+      },
+      {
+        "handle": "@waltersanti",
+        "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw"
+      },
+      {
+        "handle": "@KittyCatsHub",
+        "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA"
+      },
+      {
+        "handle": "@wildcatlife0",
+        "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw"
+      },
+      {
+        "handle": "@Hosico_cat",
+        "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw"
+      }
+    ],
+    "rehearsal": {
+      "send_slots": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        44,
+        47,
+        51
+      ],
+      "cycle_limit": 2,
+      "total_limit": 12
+    }
+  }
+}

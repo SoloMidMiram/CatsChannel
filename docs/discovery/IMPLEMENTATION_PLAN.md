@@ -50,6 +50,26 @@ the next slices, update #18 to merged registry/remaining resolver, #19 to the ag
 provider semantics, and #20 to reuse watched_channels instead of creating a registry.
 Keep #21/#22 open. This research PR does not alter their checklists or claim delivery.
 
+## CAT-PILOT-01 preparatory branch
+
+[Preflight, synthetic evidence and operational blockers](cat-pilot-01/README.md)
+track the two-creator experiment under #17. Use the existing #51 data-clearance
+gate before collecting real performance observations. Under #21 qualify the
+host-level worker and the fixed deadline independently from the offline clock.
+Under #22 require rights evidence and a hosted-only transfer into normal review.
+#9 owns restart and reconciliation evidence. The owner must authorize a specific
+pinned launch after these checks. No change to release or permission status.
+
+The [nine-creator discovery cadence](cat-pilot-01/staggered.md) now uses one
+creator every 26 minutes 40 seconds. Each creator repeats every four hours.
+Verify per-creator dispatch under #21 before enabling any worker. This offline
+preview leaves the existing two-creator rehearsal and delivery gates intact.
+
+The [24-hour observation run](cat-pilot-01/observation.md) follows all nine
+creator identities through the synthetic scanner, hosted intake, review and
+publication services. The report records deadlines, interrupted delivery, thread
+parents, captions and cost per slot. See #17, #21, #22 and #9 for live qualification.
+
 ## Remaining evidence gaps
 
 No new channel/provider probes, API credentials or quota were used. Live resolver
