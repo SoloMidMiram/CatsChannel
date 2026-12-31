@@ -119,6 +119,24 @@ def flat_process(payload):
     return proc
 
 
+async def test_listing_reads_multiple_stdout_chunks_to_eof(monkeypatch):
+    payload = {"channel_id": FIRST, "channel": "Cats", "entries": [{"id": VIDEO}]}
+    data = json.dumps(payload).encode()
+    proc = flat_process(payload)
+    proc.stdout = asyncio.StreamReader()
+    proc.stdout.feed_data(data[:12])
+
+    async def finish():
+        await asyncio.sleep(0)
+        proc.stdout.feed_data(data[12:])
+        proc.stdout.feed_eof()
+
+    task = asyncio.create_task(finish())
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    assert (await catalog._listing(FIRST))[0]["id"] == VIDEO
+    await task
+
+
 async def test_real_child_contract_uses_flat_playlist_and_persists_only_metadata(
     tmp_path, monkeypatch
 ):
@@ -166,3 +184,17 @@ async def test_missing_short_updates_catalog_but_cannot_select_an_inferred_creat
     assert await catalog.resolve_short(path, VIDEO, (FIRST, SECOND)) is None
     assert catalog.lookup_short(path, "abcdefghijl").channel == "channel/" + SECOND
     assert fetch.await_count == 2
+
+
+async def test_block_latch_prevents_cached_relay_until_operator_reset(tmp_path, monkeypatch):
+    path = tmp_path / "catalog"
+    path.write_text(json.dumps(entry(VIDEO, FIRST)))
+    path.with_name(path.name + ".blocked").touch()
+    fetch = AsyncMock()
+    monkeypatch.setattr(catalog, "_listing", fetch)
+    for creators in [(FIRST,), ()]:
+        with pytest.raises(catalog.ListingBlocked):
+            await catalog.resolve_short(path, VIDEO, creators)
+    fetch.assert_not_called()
+    path.with_name(path.name + ".blocked").unlink()
+    assert (await catalog.resolve_short(path, VIDEO, (FIRST,))).channel == "channel/" + FIRST

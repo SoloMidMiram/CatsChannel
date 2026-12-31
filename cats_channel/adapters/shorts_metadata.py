@@ -147,14 +147,25 @@ async def _listing(creator: str) -> list[dict]:
     )
     # Monitor warnings while the extractor is alive, including partial success.
     assert process.stdout and process.stderr
-    reader = asyncio.create_task(process.stdout.read(MAX_BYTES + 1))
+
+    async def read_stdout():
+        chunks = []
+        size = 0
+        while chunk := await process.stdout.read(min(65536, MAX_BYTES + 1 - size)):
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise ListingUnavailable
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    reader = asyncio.create_task(read_stdout())
     try:
         async with asyncio.timeout(25):
             async for line in process.stderr:
                 if BLOCK.search(line):
                     raise ListingBlocked
             output = await reader
-            if len(output) > MAX_BYTES or not output or await process.wait():
+            if not output or await process.wait():
                 raise ListingUnavailable
     finally:
         if process.returncode is None:
@@ -186,6 +197,9 @@ async def resolve_short(
     path: Path, video_id: str, creators: tuple[str, ...]
 ) -> ShortMetadata | None:
     """Called under the single poller's media gate. Never guess a creator on a miss."""
+    latch = path.with_name(path.name + ".blocked")
+    if latch.exists():
+        raise ListingBlocked
     cached = await asyncio.to_thread(lookup_short, path, video_id)
     if not creators:
         return cached
@@ -193,9 +207,6 @@ async def resolve_short(
         if cached.channel not in {f"channel/{creator}" for creator in creators}:
             raise ListingUnavailable
         return cached
-    latch = path.with_name(path.name + ".blocked")
-    if latch.exists():
-        raise ListingBlocked
     try:
         updates = {}
         for creator in creators:

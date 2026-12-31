@@ -189,3 +189,19 @@ async def test_invalid_configuration_still_closes_owned_database_resource():
         await app.start_polling()
     assert events == ["database:disposed"]
     assert session.closed and session.methods == []
+
+
+@pytest.mark.parametrize("mode", ["separate", "private_pilot"])
+async def test_private_review_rejects_linked_discussion(mode):
+    bot = readable_bot(public_destination=False)
+    original = bot.get_chat.side_effect
+
+    async def linked(target):
+        chat = await original(target)
+        chat.linked_chat_id = -100999
+        return chat
+
+    bot.get_chat.side_effect = linked
+    with pytest.raises(MediaError):
+        await verify_review_isolation(configured(review_isolation_mode=mode), bot)
+    bot.send_video.assert_not_awaited()
