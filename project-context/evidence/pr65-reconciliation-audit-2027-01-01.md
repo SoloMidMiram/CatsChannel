@@ -1,0 +1,3 @@
+# PR 65 reconciliation audit prototype
+
+An offline read-only prototype compares isolated SQLite ledger copies and reports identity, creator-graph, destination-coordinate, uncertain-attempt and graph-shape conflicts. Its output is explicitly advisory; it neither proves writer quiescence nor authorizes cutover, and it must not be pointed at active WAL-mode ledgers. Fixture tests cover conflicts, uncertainty, graph cycles and a fresh schema. This prototype does not implement a common publication authority, scoped pilot ownership, migration or cutover. The P1 remains open and no live state was modified.
