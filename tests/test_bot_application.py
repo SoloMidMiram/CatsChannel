@@ -645,3 +645,29 @@ async def test_catalog_block_never_relays_or_downloads(bot_and_session, monkeypa
     relay.assert_not_awaited()
     service.acquire_async.assert_not_called()
     assert "paused" in sent_texts(session)[-1]
+
+
+async def test_catalog_miss_uses_opt_in_known_video_lookup(bot_and_session, monkeypatch, tmp_path):
+    from cats_channel.adapters.shorts_metadata import ShortMetadata
+    from cats_channel.errors import MediaError
+
+    bot, _ = bot_and_session
+    creator = "UC" + "B" * 22
+    path = tmp_path / "shorts.jsonl"
+    path.write_bytes(b"")
+    cfg = settings(
+        telegram_auto_links=True,
+        telegram_shorts_catalog=path,
+        telegram_shorts_creators=[creator],
+        telegram_shorts_video_api_key="fixture-key",
+        telethon_session=tmp_path / "session",
+    )
+    app = create_bot_application(cfg, media_service=AsyncMock())
+    monkeypatch.setattr("cats_channel.bot.auto_links.resolve_short", AsyncMock(return_value=None))
+    lookup = AsyncMock(return_value=ShortMetadata("Older cat", f"channel/{creator}", "Cat", {}))
+    monkeypatch.setattr("cats_channel.bot.auto_links.lookup_configured_video", lookup)
+    relay = AsyncMock(side_effect=MediaError(code="cancelled"))
+    monkeypatch.setattr("cats_channel.bot.auto_links.relay_link", relay)
+    await app.dispatcher.feed_update(bot, update("https://youtube.com/shorts/abcd1234567"))
+    lookup.assert_awaited_once_with("abcd1234567", (creator,), "fixture-key")
+    relay.assert_awaited_once()

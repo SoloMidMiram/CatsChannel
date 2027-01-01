@@ -40,12 +40,16 @@ class OneShotScanner:
         *,
         configuration: ProviderConfiguration,
         page_budget: int = 2,
+        allow_provider_observations: bool = False,
     ):
         if type(page_budget) is not int or not 1 <= page_budget <= 100:
             raise ValueError("invalid_page_budget")
         self._uow = unit_of_work
         self._provider = provider
         self._configuration = configuration
+        if type(allow_provider_observations) is not bool:
+            raise ValueError("invalid_provider_opt_in")
+        self._allow_provider_observations = allow_provider_observations
         self._page_budget = page_budget
 
     async def scan(self, *, cycle: str) -> tuple[ScanReport, ...]:
@@ -88,7 +92,8 @@ class OneShotScanner:
                     configuration.timeout_seconds,
                     configuration.request_budget,
                     self._page_budget,
-                ),
+                )
+                + (("provider-observations-v1",) if self._allow_provider_observations else ()),
                 separators=(",", ":"),
             ).encode()
         ).hexdigest()
@@ -166,6 +171,7 @@ class OneShotScanner:
                 requests=1,
                 expires_at=datetime.now(UTC) + timedelta(days=1),
                 coverage_through=coverage_through,
+                allow_provider_observations=self._allow_provider_observations,
             )
 
 

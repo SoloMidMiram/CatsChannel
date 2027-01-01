@@ -23,6 +23,7 @@ class AcquisitionReceipt(_Record):
 
 
 class LocalMediaProvenance(_Record):
+    discovery_watchlist_id: str | None = Field(default=None, pattern=r"^[0-9a-f-]{36}$")
     library_item_path: str | None = Field(
         default=None, pattern=r"^library/[a-z][a-z0-9_]*/[A-Za-z0-9_-]{1,128}$"
     )

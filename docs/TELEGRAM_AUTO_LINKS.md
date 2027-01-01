@@ -70,13 +70,19 @@ It atomically merges listing fields into the 2 MB catalog, retaining older entri
 Known IDs use their saved titles and creator paths. The original source of a cached
 entry must be trusted. Counts are optional. A miss outside both recent windows or a
 listing failure stops that submission before the downloader, review or publication.
-A handle hint cannot override this scope. With automatic refresh disabled, a cache
+Optionally set `TELEGRAM_SHORTS_VIDEO_API_KEY` to perform one YouTube Data API
+known-video lookup after a completed listing miss. The returned video ID and stable
+creator ID must match the request and a configured creator. This checks creator
+identity, not Shorts membership; it does not add the result to the Shorts catalog.
+Provider errors still stop before relay. The key must meet the separate live API
+policy and qualification requirements. A handle hint cannot override this scope. With automatic refresh disabled, a cache
 miss still uses the normal Telegram attribution path.
 
 A YouTube challenge, access denial or rate limit stops the lookup and creates
 `<catalog>.blocked`. Future misses stay paused through restarts. Already known
 IDs remain usable offline. The owner can remove the marker after resolving the
-block. The bot performs no scheduled scans, automatic resubmissions or detail probes.
+block. The bot performs no scheduled scans or automatic resubmissions. The optional
+known-video fallback performs one detail lookup on a completed listing miss.
 Creator names and video titles are linked separately from hashtags.
 
 ## Reply placement

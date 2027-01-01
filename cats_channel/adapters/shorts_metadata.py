@@ -232,3 +232,26 @@ async def resolve_short(
         raise
     except (OSError, TimeoutError, KeyError, TypeError, ValueError, AttributeError) as error:
         raise ListingUnavailable from error
+
+
+async def lookup_configured_video(
+    video_id: str, creators: tuple[str, ...], api_key: str
+) -> ShortMetadata | None:
+    """Resolve an older video's creator; does not establish Shorts-tab membership."""
+    from aiohttp import ClientSession, DummyCookieJar
+
+    from ..discovery.domain import Status
+    from ..discovery.youtube_videos import YouTubeVideoLookup
+
+    if not VIDEO_ID.fullmatch(video_id) or not creators or not api_key:
+        raise ListingUnavailable
+    async with ClientSession(cookie_jar=DummyCookieJar(), trust_env=False) as session:
+        result = await YouTubeVideoLookup(session, api_key=api_key).lookup(video_id)
+    if result.status == Status.UNAVAILABLE:
+        return None
+    if result.status != Status.RESOLVED or result.video_id != video_id or result.channel_id is None:
+        raise ListingUnavailable
+    if result.channel_id not in creators:
+        return None
+    title = preview_title(result.title) if result.title else video_id
+    return ShortMetadata(title or video_id, f"channel/{result.channel_id}", "YouTube creator", {})

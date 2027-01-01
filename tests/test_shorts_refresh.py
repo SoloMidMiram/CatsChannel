@@ -198,3 +198,39 @@ async def test_block_latch_prevents_cached_relay_until_operator_reset(tmp_path, 
     fetch.assert_not_called()
     path.with_name(path.name + ".blocked").unlink()
     assert (await catalog.resolve_short(path, VIDEO, (FIRST,))).channel == "channel/" + FIRST
+
+
+@pytest.mark.parametrize(
+    "status, creator, expected",
+    [
+        ("resolved", FIRST, True),
+        ("resolved", SECOND, False),
+        ("unavailable", None, False),
+    ],
+)
+async def test_known_video_fallback_verifies_configured_creator(
+    monkeypatch, status, creator, expected
+):
+    from cats_channel.discovery.domain import Status
+    from cats_channel.discovery.youtube_videos import VideoLookup, YouTubeVideoLookup
+
+    lookup = AsyncMock(return_value=VideoLookup(Status(status), VIDEO, creator, "Older cat"))
+    monkeypatch.setattr(YouTubeVideoLookup, "lookup", lookup)
+    result = await catalog.lookup_configured_video(VIDEO, (FIRST,), "test-key")
+    assert bool(result) is expected
+    if result:
+        assert result.channel == f"channel/{FIRST}"
+    lookup.assert_awaited_once_with(VIDEO)
+
+
+async def test_known_video_fallback_fails_closed_on_provider_error(monkeypatch):
+    from cats_channel.discovery.domain import Status
+    from cats_channel.discovery.youtube_videos import VideoLookup, YouTubeVideoLookup
+
+    monkeypatch.setattr(
+        YouTubeVideoLookup,
+        "lookup",
+        AsyncMock(return_value=VideoLookup(Status.RATE_LIMITED, VIDEO)),
+    )
+    with pytest.raises(catalog.ListingUnavailable):
+        await catalog.lookup_configured_video(VIDEO, (FIRST,), "test-key")

@@ -105,3 +105,19 @@ The [live checkpoint](cat-pilot-02/PRIVATE-WINDOW.md) covers the separate owner-
 workflow. Use the latest unposted eligible Short for each available creator.
 The 24-hour private cadence differs from the #21 four-hour scheduling contract.
 Keep one publication per creator and nine total including the qualification item.
+
+
+### Opt-in discovery-to-review source path
+
+`YouTubeShortsScanProvider` adapts the experimental UUSH listing to the scanner.
+`OneShotScanner(..., allow_provider_observations=True)` explicitly permits bounded,
+expiring provider observations; the default remains synthetic-only. The explicit
+`DiscoveryReviewPipeline.run_due(enabled=True)` connects an injected scheduler to
+`DiscoveryReviewWorker`, which admits matching provider observations, acquires a
+validated yt-dlp library item, checks the exact video and creator, and queues a
+normal intent for review. A durable provenance marker and the existing unique source
+identity allow interrupted submissions and intents to be reconciled without a second
+submission. Review approval and publication remain separate. The pipeline does not
+start a task, configure a host scheduler, migrate roster history, or authorize live
+API use. UUSH classification, policy and retention, source rights, host operation,
+and the shared authority with the standalone roster still require qualification.

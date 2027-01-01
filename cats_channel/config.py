@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     telegram_downloader_bot: str = "whatsmusicbot"
     telegram_auto_links: bool = False
     telegram_shorts_catalog: Path | None = None
+    telegram_shorts_video_api_key: SecretStr = SecretStr("")
     telegram_shorts_creators: tuple[
         Annotated[str, Field(pattern=r"^UC[A-Za-z0-9_-]{22}$")], ...
     ] = Field(default=(), max_length=2)
