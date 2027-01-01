@@ -26,7 +26,7 @@ def _rows(db):
     return db.execute(
         """SELECT s.source_provider, s.source_media_id, t.source_channel_id,
                   p.id, p.parent_post_id, u.id, u.destination_chat_id, u.state,
-                  u.current_attempt_id, a.id, a.outcome, r.chat_id, r.message_id
+                  u.current_attempt_id, a.id, a.outcome, a.recovery, r.chat_id, r.message_id
            FROM cat_posts p
            JOIN cat_video_submissions s ON s.id=p.submission_id
            JOIN cat_threads t ON t.id=p.thread_id
@@ -89,7 +89,9 @@ def inspect(pilot_path, authority_path):
                 if uncertain:
                     issues[f"{name}_uncertain_publication"] += uncertain
                 unresolved_attempts = db.execute(
-                    "SELECT count(*) FROM publication_attempts WHERE outcome IS NULL OR outcome!='confirmed'"
+                    "SELECT count(*) FROM publication_attempts WHERE outcome IS NULL OR "
+                    "(outcome!='confirmed' AND NOT (outcome='unknown' AND "
+                    "coalesce(recovery, '') = 'confirmed_reference'))"
                 ).fetchone()[0]
                 if unresolved_attempts:
                     issues[f"{name}_nonconfirmed_attempt"] += unresolved_attempts
@@ -110,6 +112,7 @@ def inspect(pilot_path, authority_path):
                 attempt,
                 attempt_id,
                 outcome,
+                recovery,
                 ref_chat,
                 message,
             ) in src:
@@ -117,7 +120,10 @@ def inspect(pilot_path, authority_path):
                     state != "confirmed"
                     or not attempt
                     or attempt_id != attempt
-                    or outcome != "confirmed"
+                    or not (
+                        outcome == "confirmed"
+                        or (outcome == "unknown" and recovery == "confirmed_reference")
+                    )
                 ):
                     issues["unconfirmed_or_inconsistent_attempt"] += 1
                 if state == "confirmed" and (

@@ -76,8 +76,9 @@ the media or turn a known media delivery into an unknown media outcome.
 
 ## Bot integration and delivery sequence
 
-The current `/download` and manual `/publish` commands remain pilot utilities.
-They do not implement the product submission, moderation or publication workflow.
+The `/download` command returns media to the private chat. `/publish` no longer
+copies media to the destination; `/post` enters the durable submission and review
+workflow.
 
 1. **#5 intake:** authenticated media -> hosted metadata policy or local byte validation ->
    `SubmissionService` -> durable normal/exact-parent intent. Preserve existing

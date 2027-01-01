@@ -239,8 +239,8 @@ Bot commands:
 
 - `/probe URL`: inspect one video.
 - `/download URL`: return the downloaded media to the admin's private chat.
-- Reply `/publish` to a Telegram video: copy it to CHANNEL_ID. You can also upload
-  your own video to the chat and publish it this way, bypassing YouTube extraction.
+- `/post`: submit a Telegram video or YouTube URL through the durable intake and
+  review workflow. `/publish` no longer copies videos directly to the channel.
 
 Downloads are serialized, bounded to five minutes per download process, five
 minutes of video by default, and 45 MiB per file. Probes have a 90-second process
@@ -248,8 +248,7 @@ timeout. The size setting is conservative for the demo, not a claim about every
 Telegram API deployment's limit. Unknown-length/live content is rejected. A size
 check after download prevents oversized uploads, but unknown remote sizes mean
 `--max-filesize` cannot guarantee a strict disk/network quota. Use worker disk
-quotas before public ingestion. WebM results are sent as documents; `/publish`
-in this example accepts Telegram video messages only.
+quotas before public ingestion. WebM downloads are sent as documents to the private chat.
 
 ## aiogram versus Telethon
 

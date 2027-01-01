@@ -121,6 +121,16 @@ class SqlAlchemyPublicationRepository:
     async def finish(self, publication, attempt, state, now, *, category=None, recovery=None):
         if attempt.publication_id != publication.id or attempt.id != publication.current_attempt_id:
             raise PublicationError("publication_conflict")
+        values = (
+            {"recovery": recovery}
+            if publication.state == "unknown"
+            else {
+                "outcome": state,
+                "completed_at": now,
+                "error_category": category,
+                "recovery": recovery,
+            }
+        )
         result = await self._session.execute(
             update(PublicationAttemptModel)
             .where(
@@ -130,7 +140,7 @@ class SqlAlchemyPublicationRepository:
                 PublicationAttemptModel.outcome
                 == ("unknown" if publication.state == "unknown" else None),
             )
-            .values(outcome=state, completed_at=now, error_category=category, recovery=recovery)
+            .values(**values)
         )
         if result.rowcount != 1:
             raise PublicationError("publication_conflict")

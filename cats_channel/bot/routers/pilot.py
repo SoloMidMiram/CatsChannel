@@ -17,6 +17,7 @@ def create_pilot_router() -> Router:
     async def pilot_publish(
         message: Message,
         bot_operation: BotOperation,
+        settings,
         publication_service: PublicationService | None = None,
     ):
         parts = (message.text or "").split()
@@ -27,6 +28,12 @@ def create_pilot_router() -> Router:
             bot_operation.outcome = "invalid_request"
             return
         if publication_service is None:
+            raise PublicationError("publication_unavailable")
+        if (
+            settings.review_isolation_mode != "private_pilot"
+            or settings.review_channel_id is None
+            or str(settings.review_channel_id) != settings.channel_id
+        ):
             raise PublicationError("publication_unavailable")
         result = await publication_service.approve_pilot(parts[1])
         bot_operation.outcome = result.state

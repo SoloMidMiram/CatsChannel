@@ -209,7 +209,13 @@ class PublicationService:
                 state,
                 self.clock(),
                 category=category,
-                recovery="operator_required" if state == "unknown" else "known_rejection",
+                recovery=(
+                    "operator_required"
+                    if state == "unknown"
+                    else "operator_non_delivery"
+                    if category == "operator_non_delivery"
+                    else "known_rejection"
+                ),
             )
         log_publication(
             self.logger,

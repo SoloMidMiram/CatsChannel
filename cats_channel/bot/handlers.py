@@ -32,8 +32,7 @@ HELP_TEXT = (
     "/pilot_publish SUBMISSION_ID — explicitly approve one pending submission for delivery\n"
     "/probe URL — metadata only\n"
     "/download URL — fetch one short video to this chat\n"
-    "/publish — reply to a Telegram video to copy it to CHANNEL_ID. "
-    "Nothing is published automatically.\n"
+    "/publish — use the moderated /post workflow.\n"
     "/cancel — clear the active private entry."
 )
 
@@ -270,43 +269,10 @@ def create_admin_router(settings: Settings, operation_registry: BotOperationRegi
                 )
 
     @router.message(Command("publish"))
-    async def publish(
-        message: Message,
-        bot: Bot,
-        logger: logging.Logger,
-        bot_operation: BotOperation,
-    ) -> None:
-        source = message.reply_to_message
-        if not settings.channel_id or not source or not source.video:
-            await message.answer("Set CHANNEL_ID, then reply /publish to a video in this chat.")
-            return
-        target = settings.channel_id
-        try:
-            await bot.copy_message(
-                chat_id=int(target) if target.lstrip("-").isdigit() else target,
-                from_chat_id=message.chat.id,
-                message_id=source.message_id,
-            )
-        except asyncio.CancelledError:
-            raise
-        except TelegramAPIError as error:
-            code = _record_failure(
-                logger,
-                bot_operation,
-                "bot_publish_failure",
-                error,
-                code="telegram_publish",
-                phase="publish",
-            )
-            await answer_error_safely(
-                message,
-                code=code,
-                logger=logger,
-                operation=bot_operation,
-                event="bot_error_notification_failure",
-            )
-            return
-        await message.answer("Published to the configured channel.")
+    async def publish(message: Message) -> None:
+        await message.answer(
+            "Direct publishing is disabled. Use /post to submit a video for review."
+        )
 
     relay = PrivateLinkRelay(settings)
     relay.install(router)

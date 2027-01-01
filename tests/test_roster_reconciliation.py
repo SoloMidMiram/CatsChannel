@@ -11,7 +11,7 @@ CREATE TABLE cat_threads(id TEXT PRIMARY KEY, source_provider TEXT, source_chann
 CREATE TABLE cat_video_submissions(id TEXT PRIMARY KEY, source_provider TEXT, source_media_id TEXT);
 CREATE TABLE cat_posts(id TEXT PRIMARY KEY, submission_id TEXT, thread_id TEXT, parent_post_id TEXT);
 CREATE TABLE publications(id TEXT PRIMARY KEY, post_id TEXT, destination_chat_id INTEGER, state TEXT, current_attempt_id TEXT);
-CREATE TABLE publication_attempts(id TEXT PRIMARY KEY, publication_id TEXT, outcome TEXT);
+CREATE TABLE publication_attempts(id TEXT PRIMARY KEY, publication_id TEXT, outcome TEXT, recovery TEXT);
 CREATE TABLE telegram_message_refs(post_id TEXT, purpose TEXT, chat_id INTEGER, message_id INTEGER);
 """
 
@@ -23,7 +23,7 @@ def ledger(path, *, state="confirmed", source="v1", channel="c1", chat=-1, messa
         db.execute("INSERT INTO cat_video_submissions VALUES ('s','youtube',?)", (source,))
         db.execute("INSERT INTO cat_posts VALUES ('p','s','t',NULL)")
         db.execute("INSERT INTO publications VALUES ('u','p',?,?, 'a')", (chat, state))
-        db.execute("INSERT INTO publication_attempts VALUES ('a','u',?)", (state,))
+        db.execute("INSERT INTO publication_attempts VALUES ('a','u',?,NULL)", (state,))
         if message is not None:
             db.execute(
                 "INSERT INTO telegram_message_refs VALUES ('p','destination',?,?)", (chat, message)
@@ -72,7 +72,7 @@ def test_missing_join_and_unconfirmed_parent_require_reconciliation(tmp_path):
         db.execute("INSERT INTO cat_video_submissions VALUES ('s2','youtube','v3')")
         db.execute("INSERT INTO cat_posts VALUES ('p2','s2','t','p')")
         db.execute("INSERT INTO publications VALUES ('u2','p2',-2,'confirmed','a2')")
-        db.execute("INSERT INTO publication_attempts VALUES ('a2','u2','confirmed')")
+        db.execute("INSERT INTO publication_attempts VALUES ('a2','u2','confirmed',NULL)")
         db.execute("INSERT INTO telegram_message_refs VALUES ('p2','destination',-2,19)")
         db.execute("INSERT INTO cat_video_submissions VALUES ('orphan','youtube','v4')")
     issues = inspect(pilot, authority)["issues"]
@@ -109,3 +109,19 @@ def test_audit_accepts_real_schema_without_claiming_approval(tmp_path):
     result = inspect(pilot, authority)
     assert result["issues"] == {}
     assert not result["cutover_authorized"] and result["advisory_only"]
+
+
+def test_reconciled_unknown_remains_auditable_without_false_outstanding_attempt(tmp_path):
+    pilot, authority = tmp_path / "pilot.db", tmp_path / "authority.db"
+    ledger(pilot)
+    ledger(authority, source="v2", channel="c2", message=18)
+    with sqlite3.connect(pilot) as db:
+        db.execute(
+            "UPDATE publication_attempts SET outcome='unknown', recovery='confirmed_reference'"
+        )
+    report = inspect(pilot, authority)
+    assert report["issues"] == {}
+    assert report["advisory_only"] and not report["cutover_authorized"]
+    with sqlite3.connect(pilot) as db:
+        db.execute("UPDATE publication_attempts SET recovery='operator_required'")
+    assert inspect(pilot, authority)["issues"]["pilot_nonconfirmed_attempt"] == 1

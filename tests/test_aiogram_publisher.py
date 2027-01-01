@@ -162,7 +162,9 @@ async def test_dispatcher_intake_approval_projection_button_and_duplicate(db, tm
     media = AsyncMock()
     media.acquire_async.return_value = item
     app = create_bot_application(
-        settings(download_dir=tmp_path),
+        settings(
+            download_dir=tmp_path, review_isolation_mode="private_pilot", review_channel_id=DEST
+        ),
         bot=bot,
         media_service=media,
         persistence_unit_of_work=db.unit_of_work,
@@ -221,7 +223,7 @@ async def test_ineligible_pilot_has_matching_failure_and_completion_logs(db, cap
     session = PublishingSession()
     bot = Bot("123456:TEST_TOKEN", session=session)
     app = create_bot_application(
-        settings(),
+        settings(review_isolation_mode="private_pilot", review_channel_id=DEST),
         bot=bot,
         persistence_unit_of_work=db.unit_of_work,
         logger=configure_logging("INFO"),
@@ -320,4 +322,16 @@ async def test_video_only_missing_video_receipt_is_uncertain(db, tmp_path):
     with pytest.raises(RuntimeError, match="unverified video receipt"):
         await adapter.send(submission, parent=None)
     assert len(session.methods) == 1 and isinstance(session.methods[0], SendVideo)
+    await bot.session.close()
+
+
+async def test_pilot_command_rejects_nonpilot_configuration(db):
+    session = PublishingSession()
+    bot = Bot("123456:TEST_TOKEN", session=session)
+    app = create_bot_application(settings(), bot=bot, persistence_unit_of_work=db.unit_of_work)
+    await app.dispatcher.feed_update(
+        bot, update("/pilot_publish 00000000-0000-4000-8000-000000000001")
+    )
+    assert not any(isinstance(m, (SendVideo, SendDocument)) for m in session.methods)
+    assert any(isinstance(m, SendMessage) for m in session.methods)
     await bot.session.close()
