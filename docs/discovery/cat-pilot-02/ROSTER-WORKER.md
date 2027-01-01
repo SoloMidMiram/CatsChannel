@@ -143,3 +143,15 @@ systemd health. Keep the archive private. It contains channel and receipt data.
 Each candidate has its own acquisition and publication row, including rejected
 fallbacks. The per-creator summary aggregates those attempts and identifies the
 confirmed receipt when one exists.
+
+The archive `roster-evidence-24h.zip` and its `EVIDENCE-REPORT.md` label the
+provenance as synthetic or unverified. Replay explicitly marks its state
+synthetic. Missing, malformed, or inconsistent provenance is unverified. A
+`live` declaration and review reference remain unverified claims: a local
+file or URL cannot prove that review or receipts are authentic. The manifest
+preserves matching receipt paths and SHA-256 digests for independent review.
+`real_media` is false for synthetic state and null for all other state, so
+legacy consumers cannot infer live media from this field. The exporter cannot
+automatically certify live evidence without an independently trusted source.
+Older `live-24h.zip` archives and reports are historical artifacts; regenerating
+does not overwrite or validate them. Consult the newly named archive instead.

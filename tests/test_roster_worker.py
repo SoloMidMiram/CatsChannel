@@ -46,10 +46,71 @@ def test_full_cap_receipts_and_terminal_restart(worker, monkeypatch):
         worker.main()
     monkeypatch.setattr("shutil.which", lambda _: None)
     runpy.run_module("tools.roster.snapshot_live")
-    with zipfile.ZipFile(worker.root / "live-24h.zip") as evidence:
-        assert json.loads(evidence.read("execution-manifest.json"))["receipts"] == 9
+    with zipfile.ZipFile(worker.root / "roster-evidence-24h.zip") as evidence:
+        manifest = json.loads(evidence.read("execution-manifest.json"))
+        assert manifest["receipts"] == 9
+        assert manifest["real_media"] is False
+        assert manifest["provenance"]["kind"] == "synthetic"
+        assert b"Roster evidence (synthetic)" in evidence.read("EVIDENCE-REPORT.md")
         assert len(evidence.read("schedule.csv").splitlines()) == 8
         assert all(n.endswith((".md", ".csv", ".json")) for n in evidence.namelist())
+
+
+def test_snapshot_provenance_is_fail_closed_and_preserves_receipt_references(worker, monkeypatch):
+    import hashlib
+
+    worker.main()
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    provenance = worker.root / "evidence-provenance.json"
+    folders = [worker.root, *worker.window.glob("*/confirmed.json")]
+    folders = [p.parent if p.name == "confirmed.json" else p for p in folders]
+    expected = {}
+    for folder in folders:
+        receipt_id = json.loads((folder / "confirmed.json").read_text())["id"]
+        proof = folder / "independent-receipt.json"
+        proof.write_text(
+            json.dumps({"verified_id": receipt_id, "verified_channel": True, "mp4": True})
+        )
+        expected[receipt_id] = (
+            proof.relative_to(worker.root).as_posix(),
+            hashlib.sha256(proof.read_bytes()).hexdigest(),
+        )
+
+    def snapshot():
+        runpy.run_module("tools.roster.snapshot_live")
+        with zipfile.ZipFile(worker.root / "roster-evidence-24h.zip") as archive:
+            manifest = json.loads(archive.read("execution-manifest.json"))
+            title = archive.read("EVIDENCE-REPORT.md").decode()
+        assert f"Roster evidence ({manifest['provenance']['kind']})" in title
+        return manifest
+
+    # Even matching synthetic receipts never override the synthetic marker.
+    assert snapshot()["provenance"]["kind"] == "synthetic"
+    provenance.unlink()
+    assert snapshot()["provenance"]["kind"] == "unverified"
+    provenance.write_text(
+        json.dumps({"kind": "live", "independent_review_reference": "https://example.test/review"})
+    )
+    before = {
+        p.relative_to(worker.root): p.read_bytes()
+        for p in [
+            worker.root / "live-only.sqlite3",
+            *worker.window.rglob("*.json"),
+            worker.window / "operations.jsonl",
+        ]
+    }
+    manifest = snapshot()
+    assert manifest["real_media"] is None
+    assert manifest["provenance"]["kind"] == "unverified"
+    assert manifest["provenance"]["claimed_review_reference"] == "https://example.test/review"
+    assert {
+        x["message_id"]: (x["reference"], x["sha256"])
+        for x in manifest["provenance"]["receipt_evidence"]
+    } == expected
+    assert all((worker.root / p).read_bytes() == data for p, data in before.items())
+    first = folders[0] / "independent-receipt.json"
+    first.write_text("{}")
+    assert snapshot()["provenance"]["kind"] == "unverified"
 
 
 def test_stop_and_deadline(worker):
@@ -310,7 +371,7 @@ def test_snapshot_preserves_every_fallback_attempt(worker, monkeypatch, exhauste
     worker.main()
     assert worker.release() == (8 if exhausted else 9)
     runpy.run_module("tools.roster.snapshot_live")
-    with zipfile.ZipFile(worker.root / "live-24h.zip") as evidence:
+    with zipfile.ZipFile(worker.root / "roster-evidence-24h.zip") as evidence:
         downloads = list(csv.DictReader(evidence.read("downloads.csv").decode().splitlines()))
         sources = list(csv.DictReader(evidence.read("source-results.csv").decode().splitlines()))
         assert {x["id"] for x in downloads if x["status"] == "rejected"} == (

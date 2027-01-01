@@ -97,6 +97,7 @@ for q in sorted(w.glob("*/owner-item.json")):
     items.setdefault(read(q)["handle"], []).append(q.parent)
 dl = []
 pub = []
+receipt_evidence = []
 counts = []
 fail = []
 observations = []
@@ -119,6 +120,20 @@ def stats(label, scope_id, path):
     proof = path / "independent-receipt.json" if path != p else p / "independent-receipt.json"
     if confirmed:
         assert confirmed["id"] == receipt["id"] and confirmed["status"] == "confirmed"
+        if proof.exists():
+            independent = read(proof)
+            if (
+                independent.get("verified_id") == confirmed["id"]
+                and independent.get("verified_channel") is True
+                and independent.get("mp4") is True
+            ):
+                receipt_evidence.append(
+                    {
+                        "message_id": confirmed["id"],
+                        "reference": proof.relative_to(p).as_posix(),
+                        "sha256": digest(proof),
+                    }
+                )
     dl.append(
         {
             "source": label,
@@ -157,7 +172,8 @@ def stats(label, scope_id, path):
             "delivery_latency_s": receipt.get("latency"),
             "file_size": receipt.get("size"),
             "receipt_db_match": bool(confirmed),
-            "independent_check": proof.exists(),
+            "independent_check": None,
+            "independent_receipt_present": proof.exists(),
             "streamable": read(proof).get("streaming") if proof.exists() else None,
         }
     )
@@ -291,6 +307,24 @@ if unit and shutil.which("systemctl"):
         or "unknown"
     )
 fence = read(p / "unstage-proof.json")
+provenance_file = p / "evidence-provenance.json"
+try:
+    declaration = read(provenance_file) if provenance_file.is_file() else {}
+except (OSError, ValueError):
+    declaration = {}
+if not isinstance(declaration, dict):
+    declaration = {}
+kind = declaration.get("kind")
+review = declaration.get("independent_review_reference")
+if kind == "synthetic":
+    provenance = {"kind": "synthetic", "receipt_evidence": []}
+else:
+    provenance = {"kind": "unverified", "receipt_evidence": receipt_evidence}
+    if kind == "live" and isinstance(review, str):
+        provenance["claimed_review_reference"] = review
+        provenance["qualification"] = (
+            "Local claims and receipt files require independent verification."
+        )
 emit("source-results.csv", counts)
 emit("discovered-videos.csv", observations)
 emit("downloads.csv", dl)
@@ -313,7 +347,9 @@ emit(
         "clock": "VPS UTC",
         "receipts": confirmed_count,
         "pilot_only_database": True,
-        "real_media": True,
+        "provenance": provenance,
+        # A local declaration and receipt files cannot establish authenticity.
+        "real_media": False if provenance["kind"] == "synthetic" else None,
         "queue_reconciliation": fence,
     },
 )
@@ -335,8 +371,8 @@ emit(
     ],
 )
 emit(
-    "LIVE-PILOT-REPORT.md",
-    f"""# Private pilot | {state}
+    "EVIDENCE-REPORT.md",
+    f"""# Roster evidence ({provenance["kind"]}) | {state}
 
 Snapshot {tick}. UTC start {utc(cfg["start"])}. Exclusive deadline {utc(cfg["deadline"])}.
 Confirmed {confirmed_count}/9 including the separate qualification.
@@ -350,7 +386,7 @@ assert sum(x["confirmed"] for x in counts) == confirmed_count - 1
 assert len({d["sha256"] for d in dl if d["sha256"]}) == len([d for d in dl if d["sha256"]])
 assert all(v["attempts"] <= 1 for v in pub)
 assert counts[8]["confirmed"] == 1
-tmp = p / "live-24h.next"
+tmp = p / "roster-evidence-24h.next"
 if tmp.is_symlink():
     raise PermissionError("unsafe archive target")
 with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -366,11 +402,11 @@ with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
                 "failures.json",
                 "execution-manifest.json",
                 "schedule.csv",
-                "LIVE-PILOT-REPORT.md",
+                "EVIDENCE-REPORT.md",
             }
             and not file.is_symlink()
         ):
             z.write(file, file.name)
 with zipfile.ZipFile(tmp) as z:
     assert z.testzip() is None
-tmp.replace(p / "live-24h.zip")
+tmp.replace(p / "roster-evidence-24h.zip")

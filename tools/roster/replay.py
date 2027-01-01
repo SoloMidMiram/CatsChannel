@@ -65,6 +65,7 @@ class Queue:
 def offline_window():
     with tempfile.TemporaryDirectory(prefix="offline-cadence-") as directory:
         root = Path(directory)
+        (root / "evidence-provenance.json").write_text('{"kind": "synthetic"}\n')
         window = root / "window"
         window.mkdir()
 
