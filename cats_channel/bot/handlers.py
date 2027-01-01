@@ -73,16 +73,7 @@ def _record_failure(
     return category
 
 
-def create_admin_router(settings: Settings, operation_registry: BotOperationRegistry) -> Router:
-    """Build the private, admin-only command router without creating resources."""
-    router = Router(name="admin")
-    router.include_router(create_pilot_router())
-    router.message.filter(F.chat.type == "private", F.from_user.id == settings.admin_user_id)
-    router.callback_query.filter(
-        F.message.chat.type == "private", F.from_user.id == settings.admin_user_id
-    )
-
-    @router.errors()
+def install_intake_error_handler(router: Router, operation_registry: BotOperationRegistry) -> None:
     async def unexpected_error(
         event,
         logger: logging.Logger,
@@ -122,6 +113,20 @@ def create_admin_router(settings: Settings, operation_registry: BotOperationRegi
                 )
             return True
         return await contain_unexpected_bot_error(event, logger, operation)
+
+    router.errors.register(unexpected_error)
+
+
+def create_admin_router(settings: Settings, operation_registry: BotOperationRegistry) -> Router:
+    """Build the private, admin-only command router without creating resources."""
+    router = Router(name="admin")
+    router.include_router(create_pilot_router())
+    router.message.filter(F.chat.type == "private", F.from_user.id == settings.admin_user_id)
+    router.callback_query.filter(
+        F.message.chat.type == "private", F.from_user.id == settings.admin_user_id
+    )
+
+    install_intake_error_handler(router, operation_registry)
 
     help_text = HELP_TEXT
     if settings.telegram_auto_links:

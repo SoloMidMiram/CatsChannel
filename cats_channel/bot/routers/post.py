@@ -124,7 +124,9 @@ async def _telegram_placement(
     return _placement(context)
 
 
-def create_post_router(*, auto_links: PrivateLinkRelay | None = None) -> Router:
+def create_post_router(
+    *, auto_links: PrivateLinkRelay | None = None, public: bool = False
+) -> Router:
     router = Router(name="post_intake")
 
     @router.message(CommandStart(deep_link=True))
@@ -147,7 +149,11 @@ def create_post_router(*, auto_links: PrivateLinkRelay | None = None) -> Router:
                 raise TypeError("Reply resolver returned an invalid target contract")
             selected = await flow_lease.select(
                 PrivateEntryContext(thread_id=target.thread_id, parent_post_id=target.post_id),
-                lambda: message.answer(POST_PROMPT),
+                lambda: message.answer(
+                    "Send one Telegram video for review. Use /cancel to clear this entry."
+                    if public
+                    else POST_PROMPT
+                ),
             )
             if not selected:
                 bot_operation.outcome = "superseded"
@@ -162,6 +168,19 @@ def create_post_router(*, auto_links: PrivateLinkRelay | None = None) -> Router:
             )
         finally:
             await flow_lease.finish_entry()
+
+    if public:
+
+        @router.message(CommandStart(deep_link=False))
+        @router.message(Command("help"))
+        async def public_help(message: Message) -> None:
+            await message.answer(
+                "Open a post's Reply with a cat button to send a video for review."
+            )
+
+        @router.message(Command("cancel"))
+        async def public_cancel(message: Message) -> None:
+            await message.answer("Cancelled.")
 
     @router.message(Command("post", "submit"))
     async def post_message(
