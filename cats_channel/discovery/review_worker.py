@@ -31,7 +31,7 @@ class DiscoveryReviewWorker:
         self._review = review_service
         self._submissions = SubmissionService(unit_of_work, LibraryManifestSourceResolver())
 
-    async def run_channel(self, watchlist_id: str, *, enabled: bool = False, limit: int = 100):
+    async def run_channel(self, watchlist_id: str, *, enabled: bool = False, limit: int = 1000):
         if enabled is not True:
             return ()
         async with self._uow() as uow:
@@ -41,6 +41,8 @@ class DiscoveryReviewWorker:
             rows = await uow.discovery.list_candidates(
                 watchlist_id, now=datetime.now(UTC), limit=limit
             )
+        if len(rows) == limit:
+            raise WatchlistError("discovery_candidate_limit")
         results = []
         # Publish timestamps are needed to queue older observations first.
         rows = sorted(
@@ -119,26 +121,31 @@ class DiscoveryReviewWorker:
 
 
 class DiscoveryReviewPipeline:
-    """Drive a supplied scheduler and queue completed scans; no background task is started."""
+    """Drain durable scan handoffs before and after each scheduled scan tick."""
 
     def __init__(self, scheduler, worker: DiscoveryReviewWorker):
         self._scheduler = scheduler
         self._worker = worker
 
+    async def _drain(self):
+        async with self._worker._uow() as uow:
+            pending = await uow.discovery.pending_review_handoffs()
+        handoffs = []
+        for item in pending:
+            expires = item["expires_at"]
+            if expires.tzinfo is None:
+                expires = expires.replace(tzinfo=UTC)
+            if expires <= datetime.now(UTC):
+                raise WatchlistError("discovery_handoff_expired")
+            handoffs.extend(await self._worker.run_channel(item["watchlist_id"], enabled=True))
+            async with self._worker._uow() as uow:
+                await uow.discovery.finish_review_handoff(item["run_id"])
+        return handoffs
+
     async def run_due(self, *, enabled: bool = False):
         if enabled is not True:
             return ()
-        scheduled = await self._scheduler.run_due(enabled=True)
-        handoffs = []
-        for batch in scheduled:
-            # Both the staggered creator scheduler and four-hour scheduler are supported.
-            reports = getattr(batch, "channels", None)
-            if reports is None:
-                report = getattr(batch, "report", None)
-                reports = () if report is None else (report,)
-            for report in reports:
-                if report.state == "completed":
-                    handoffs.extend(
-                        await self._worker.run_channel(report.watchlist_id, enabled=True)
-                    )
+        handoffs = await self._drain()
+        await self._scheduler.run_due(enabled=True)
+        handoffs.extend(await self._drain())
         return tuple(handoffs)

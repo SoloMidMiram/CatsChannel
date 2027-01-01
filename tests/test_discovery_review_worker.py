@@ -114,27 +114,15 @@ async def test_worker_rejects_mismatched_download_creator(chain_database, tmp_pa
     review.enqueue.assert_not_awaited()
 
 
-async def test_pipeline_runs_completed_scans_and_stays_disabled_by_default():
-    from types import SimpleNamespace
-
+async def test_pipeline_disabled_does_not_run_scheduler_or_worker(chain_database):
     from cats_channel.discovery.review_worker import DiscoveryReviewPipeline
 
     scheduler, worker = AsyncMock(), AsyncMock()
-    scheduler.run_due.return_value = (
-        SimpleNamespace(
-            channels=(
-                SimpleNamespace(state="completed", watchlist_id="creator-a"),
-                SimpleNamespace(state="partial", watchlist_id="creator-b"),
-            )
-        ),
-        SimpleNamespace(report=SimpleNamespace(state="completed", watchlist_id="creator-c")),
-    )
-    worker.run_channel.return_value = ("queued",)
+    worker._uow = chain_database.unit_of_work
     pipeline = DiscoveryReviewPipeline(scheduler, worker)
     assert await pipeline.run_due() == ()
     scheduler.run_due.assert_not_awaited()
-    assert await pipeline.run_due(enabled=True) == ("queued", "queued")
-    assert [c.args[0] for c in worker.run_channel.await_args_list] == ["creator-a", "creator-c"]
+    worker.run_channel.assert_not_awaited()
 
 
 async def test_real_scan_to_review_offline_and_repeat_is_idempotent(chain_database, tmp_path):
@@ -198,3 +186,152 @@ async def test_synthetic_and_provider_observations_cannot_share_a_candidate(chai
                 coverage_through=datetime.now(UTC),
                 expires_at=datetime.now(UTC) + timedelta(days=1),
             )
+
+
+@pytest.mark.parametrize("scheduler_kind", ["staggered", "four_hour"])
+async def test_pipeline_retries_final_slot_handoff_after_restart(
+    chain_database, tmp_path, monkeypatch, scheduler_kind
+):
+    from cats_channel.discovery.domain import ProviderConfiguration
+    from cats_channel.discovery.review_worker import DiscoveryReviewPipeline
+    from cats_channel.discovery.scanner import FetchedPage, OneShotScanner
+    from cats_channel.discovery.scheduler import (
+        OfflineDiscoveryScheduler,
+        StaggeredDiscoveryScheduler,
+    )
+    from cats_channel.reply_chains.errors import ReplyChainError
+
+    db = chain_database
+    await service(db, SyntheticResolver()).register(IDS[0], operator=OPERATOR)
+    provider = AsyncMock()
+    provider.page.return_value = FetchedPage(PageResult((observed(IDS[0]),), "complete"), 1)
+    scanner = OneShotScanner(
+        db.unit_of_work,
+        provider,
+        configuration=ProviderConfiguration("youtube_uush"),
+        allow_provider_observations=True,
+    )
+    now = datetime.now(UTC).replace(microsecond=0)
+    if scheduler_kind == "staggered":
+        scheduler = StaggeredDiscoveryScheduler(
+            scanner,
+            clock=lambda: now,
+            first_slot=now,
+            channel_ids=(IDS[0],),
+            deadline=now + timedelta(seconds=1),
+        )
+    else:
+        now = now.replace(hour=(now.hour // 4) * 4, minute=0, second=0)
+        scheduler = OfflineDiscoveryScheduler(scanner, clock=lambda: now, first_slot=now)
+    item = library_item(tmp_path)
+    item.manifest["metadata"]["channel_id"] = IDS[0]
+    media, review = AsyncMock(), AsyncMock()
+    media.acquire_async.return_value = item
+    chains = ReplyChainService(db.unit_of_work)
+    original = chains.create_normal_intent
+    calls = 0
+
+    async def fail_once(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise ReplyChainError("reply_chain_unavailable")
+        return await original(*args)
+
+    monkeypatch.setattr(chains, "create_normal_intent", fail_once)
+    worker = DiscoveryReviewWorker(
+        db.unit_of_work, media_service=media, chains=chains, review_service=review
+    )
+    with pytest.raises(ReplyChainError, match="reply_chain_unavailable"):
+        await DiscoveryReviewPipeline(scheduler, worker).run_due(enabled=True)
+    async with db.unit_of_work() as uow:
+        assert len(await uow.discovery.pending_review_handoffs()) == 1
+    if scheduler_kind == "staggered":
+        assert scheduler.next_slot is None
+    else:
+        assert scheduler.next_due > now
+    # A fresh pipeline with no future scheduler slots must recover the committed scan.
+    empty_scheduler = AsyncMock()
+    empty_scheduler.run_due.return_value = ()
+    new_worker = DiscoveryReviewWorker(
+        db.unit_of_work, media_service=media, chains=chains, review_service=review
+    )
+    result = await DiscoveryReviewPipeline(empty_scheduler, new_worker).run_due(enabled=True)
+    assert result[0].outcome == "queued"
+    media.acquire_async.assert_awaited_once()
+    review.enqueue.assert_awaited_once()
+    async with db.unit_of_work() as uow:
+        assert not await uow.discovery.pending_review_handoffs()
+    assert await DiscoveryReviewPipeline(empty_scheduler, new_worker).run_due(enabled=True) == ()
+    review.enqueue.assert_awaited_once()
+
+
+async def test_expired_pending_scan_is_not_acknowledged(chain_database):
+    from sqlalchemy import update
+
+    from cats_channel.discovery.review_worker import DiscoveryReviewPipeline
+    from cats_channel.persistence.models import discovery_review_handoffs
+
+    db = chain_database
+    entry = (await service(db, SyntheticResolver()).register(IDS[0], operator=OPERATOR)).entry
+    await put(db, entry, observed(IDS[0]), allowed=True)
+    async with db.engine.begin() as connection:
+        await connection.execute(
+            update(discovery_review_handoffs).values(
+                expires_at=datetime.now(UTC) - timedelta(seconds=1)
+            )
+        )
+    scheduler, worker = AsyncMock(), AsyncMock()
+    worker._uow = db.unit_of_work
+    with pytest.raises(WatchlistError, match="discovery_handoff_expired"):
+        await DiscoveryReviewPipeline(scheduler, worker).run_due(enabled=True)
+    scheduler.run_due.assert_not_awaited()
+    worker.run_channel.assert_not_awaited()
+    async with db.unit_of_work() as uow:
+        assert len(await uow.discovery.pending_review_handoffs()) == 1
+
+
+async def test_pending_marker_survives_scheduler_failure_after_scan(chain_database):
+    from cats_channel.discovery.review_worker import DiscoveryReviewPipeline
+
+    db = chain_database
+    entry = (await service(db, SyntheticResolver()).register(IDS[0], operator=OPERATOR)).entry
+    scheduler, worker = AsyncMock(), AsyncMock()
+    worker._uow = db.unit_of_work
+    worker.run_channel.return_value = ("queued",)
+
+    async def completed_then_failed(**kwargs):
+        await put(db, entry, observed(IDS[0]), allowed=True)
+        raise RuntimeError("later slot failed")
+
+    scheduler.run_due.side_effect = completed_then_failed
+    with pytest.raises(RuntimeError, match="later slot failed"):
+        await DiscoveryReviewPipeline(scheduler, worker).run_due(enabled=True)
+    worker.run_channel.assert_not_awaited()
+    scheduler.run_due.side_effect = None
+    scheduler.run_due.return_value = ()
+    assert await DiscoveryReviewPipeline(scheduler, worker).run_due(enabled=True) == ("queued",)
+    worker.run_channel.assert_awaited_once_with(entry.id, enabled=True)
+    async with db.unit_of_work() as uow:
+        assert not await uow.discovery.pending_review_handoffs()
+
+
+async def test_scan_and_pending_marker_roll_back_together(chain_database):
+    db = chain_database
+    entry = (await service(db, SyntheticResolver()).register(IDS[0], operator=OPERATOR)).entry
+    lease = await claim(db, entry.id)
+    with pytest.raises(RuntimeError, match="rollback"):
+        async with db.unit_of_work() as uow:
+            await uow.discovery.record_page(
+                lease,
+                PageResult((observed(IDS[0]),), "complete"),
+                items_examined=1,
+                requests=1,
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+                coverage_through=datetime.now(UTC),
+                allow_provider_observations=True,
+            )
+            raise RuntimeError("rollback")
+    async with db.unit_of_work() as uow:
+        assert not await uow.discovery.pending_review_handoffs()
+        assert not await uow.discovery.list_candidates(entry.id, now=datetime.now(UTC))

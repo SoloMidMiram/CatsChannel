@@ -117,7 +117,14 @@ expiring provider observations; the default remains synthetic-only. The explicit
 validated yt-dlp library item, checks the exact video and creator, and queues a
 normal intent for review. A durable provenance marker and the existing unique source
 identity allow interrupted submissions and intents to be reconciled without a second
-submission. Review approval and publication remain separate. The pipeline does not
+submission. Completed opt-in scans atomically record a durable review-handoff marker;
+each tick drains markers before and after scanning, and removes one only after its
+handoff succeeds. If the underlying retained observations expire, the marker remains
+blocked for operator reconciliation rather than silently acknowledging lost data.
+Migration 0010 does not infer handoffs from pre-migration completed runs; those runs
+need explicit operator rescan or reconciliation. Review approval and publication remain separate. The pipeline does not
 start a task, configure a host scheduler, migrate roster history, or authorize live
-API use. UUSH classification, policy and retention, source rights, host operation,
-and the shared authority with the standalone roster still require qualification.
+API use. The scan-claim repository still accepts only watchlist entries with synthetic
+resolution evidence, so this source path does not yet admit real resolved creators.
+UUSH classification, policy and retention, source rights, host operation, and the
+shared authority with the standalone roster still require qualification.

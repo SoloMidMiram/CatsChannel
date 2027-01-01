@@ -78,7 +78,7 @@ def test_upgrade_downgrade_reupgrade_preserves_legacy(migrated_database):
     command.upgrade(config, "head")
     command.check(config)
     assert asyncio.run(execute("SELECT version_num FROM alembic_version", fetch=True)) == [
-        ("0009_discovery_ledger",)
+        ("0010_discovery_review_handoffs",)
     ]
     assert asyncio.run(execute("SELECT version FROM watchlist_control WHERE id=1", fetch=True)) == [
         (0,)
@@ -133,7 +133,6 @@ def test_ledger_migration_rollback_preserves_watchlist(migrated_database):
     command.upgrade(config, "0008_discovery_watchlist")
     asyncio.run(execute("UPDATE watchlist_control SET version=7 WHERE id=1"))
     command.upgrade(config, "0009_discovery_ledger")
-    command.check(config)
     for table in (
         "discovery_candidates",
         "discovery_observations",
@@ -145,5 +144,32 @@ def test_ledger_migration_rollback_preserves_watchlist(migrated_database):
     assert asyncio.run(execute("SELECT version FROM watchlist_control WHERE id=1", fetch=True)) == [
         (7,)
     ]
+    command.upgrade(config, "head")
+    command.check(config)
+
+
+def test_pending_handoffs_block_lossy_downgrade(migrated_database):
+    config, execute, _, _ = migrated_database
+    command.upgrade(config, "head")
+    asyncio.run(
+        execute(
+            "INSERT INTO watched_channels "
+            "(id, reference, enabled, retired, status, evidence, page_budget, lookback_days, version, provider, channel_id) "
+            "VALUES ('channel', 'UC0000000000000000000000', TRUE, FALSE, 'resolved', 'synthetic', 30, 30, 1, 'youtube', 'UC0000000000000000000000')"
+        )
+    )
+    asyncio.run(
+        execute(
+            "INSERT INTO discovery_review_handoffs (run_id, watchlist_id, expires_at) "
+            "VALUES ('run', 'channel', '2030-01-01 00:00:00')"
+        )
+    )
+    with pytest.raises(RuntimeError, match="Resolve pending discovery review handoffs"):
+        command.downgrade(config, "0009_discovery_ledger")
+    assert asyncio.run(execute("SELECT COUNT(*) FROM discovery_review_handoffs", fetch=True)) == [
+        (1,)
+    ]
+    asyncio.run(execute("DELETE FROM discovery_review_handoffs"))
+    command.downgrade(config, "0009_discovery_ledger")
     command.upgrade(config, "head")
     command.check(config)

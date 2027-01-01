@@ -442,6 +442,13 @@ discovery_scan_runs = sa.Table(
     sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
     sa.UniqueConstraint("watchlist_id", "provider", "cycle", name="uq_discovery_scan_cycle"),
 )
+discovery_review_handoffs = sa.Table(
+    "discovery_review_handoffs",
+    Base.metadata,
+    sa.Column("run_id", sa.String(36), primary_key=True),
+    sa.Column("watchlist_id", sa.String(36), sa.ForeignKey("watched_channels.id"), nullable=False),
+    sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+)
 discovery_checkpoints = sa.Table(
     "discovery_checkpoints",
     Base.metadata,
