@@ -15,7 +15,7 @@ from pathlib import Path
 
 import requests
 
-from tools.roster.runtime import authorize, launch_child, production
+from tools.roster.runtime import authorize, launch_child, production, publication_scope
 from tools.roster.runtime import state as root
 from tools.roster.schedule import creators, validate
 
@@ -140,39 +140,40 @@ def require_validators():
 
 
 def release():
-    with sqlite3.connect((root / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
+    with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
         assert db.execute("pragma quick_check").fetchone() == ("ok",)
-        assert (
-            db.execute("select count(*) from publications where state!='confirmed'").fetchone()[0]
-            == 0
+        scope = publication_scope()
+        settings = db.execute(
+            "select capacity,reserved from publication_capacity_scopes where id=?", (scope,)
+        ).fetchone()
+        assert settings and settings[0] == 9 and 0 <= settings[1] <= 9
+        rows = db.execute(
+            "select u.state,a.outcome,a.recovery,r.message_id "
+            "from publication_capacity_reservations c "
+            "left join cat_posts p on p.submission_id=c.submission_id "
+            "left join publications u on u.post_id=p.id and u.destination_chat_id=c.destination_chat_id "
+            "left join publication_attempts a on a.id=u.current_attempt_id "
+            "left join telegram_message_refs r on r.post_id=p.id and r.chat_id=c.destination_chat_id "
+            "and r.purpose='destination' where c.scope_id=?",
+            (scope,),
+        ).fetchall()
+        assert len(rows) == settings[1]
+        assert all(
+            state == "confirmed"
+            and (
+                outcome == "confirmed"
+                or (outcome == "unknown" and recovery == "confirmed_reference")
+            )
+            and mid > 0
+            for state, outcome, recovery, mid in rows
         )
-        assert (
-            db.execute(
-                "select count(*) from publication_attempts where outcome!='confirmed' or outcome is null"
-            ).fetchone()[0]
-            == 0
-        )
-        n = db.execute("select count(*) from publications").fetchone()[0]
         checks = [
             read(root / "confirmed.json"),
             *[read(j) for j in window.glob("*/confirmed.json")],
         ]
-        refs = {
-            row[0]
-            for row in db.execute(
-                "select message_id from telegram_message_refs where purpose='destination'"
-            )
-        }
         assert all(d["status"] == "confirmed" for d in checks)
-        assert len(refs) == n and refs == {d["id"] for d in checks}
-        assert n <= 9 and n == len(list(window.glob("*/confirmed.json"))) + 1
-        assert (
-            n
-            == db.execute(
-                "select count(*) from telegram_message_refs where purpose='destination' and message_id>0"
-            ).fetchone()[0]
-        )
-        return n
+        assert {row[3] for row in rows} == {d["id"] for d in checks}
+        return len(rows)
 
 
 def fetch_metadata(vid):
@@ -353,15 +354,12 @@ def rejected_download(folder):
             "downloader-paused.json",
             "submission-ready.json",
             "intent-placed.json",
-            "dispatch-reservation.json",
             "telegram-receipt.json",
             "confirmed.json",
         )
     ):
         return False
-    with sqlite3.connect(
-        (root / "live-only.sqlite3").resolve().as_uri() + "?mode=ro", uri=True
-    ) as db:
+    with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
         return (
             db.execute(
                 "select 1 from cat_video_submissions where source_media_id=?", (folder.name,)
@@ -484,11 +482,6 @@ def candidate(c, vids, idx):
             if db.execute(
                 "select 1 from cat_video_submissions where source_media_id=? or cast(provenance as text) like ?",
                 (v, "%" + v + "%"),
-            ).fetchone():
-                continue
-        with sqlite3.connect((root / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
-            if db.execute(
-                "select 1 from cat_video_submissions where source_media_id=?", (v,)
             ).fetchone():
                 continue
         meta = fetch_metadata(v)

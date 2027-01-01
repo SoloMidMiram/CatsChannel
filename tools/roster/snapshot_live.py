@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from tools.roster.runtime import production, publication_scope
 from tools.roster.runtime import state as p
 from tools.roster.schedule import REPO
 
@@ -256,14 +257,35 @@ for cid, handle in roster.items():
             "latency_s": post.get("delivery_latency_s"),
         }
     )
-with sqlite3.connect((p / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) as db:
-    states = dict(db.execute("select state,count(*) from publications group by state"))
-    references = {
-        v[0]
-        for v in db.execute(
-            "select message_id from telegram_message_refs where purpose='destination'"
-        )
-    }
+with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
+    scope = publication_scope()
+    tables = {row[0] for row in db.execute("select name from sqlite_master where type='table'")}
+    shared = (
+        "publication_capacity_scopes" in tables
+        and db.execute("select 1 from publication_capacity_scopes where id=?", (scope,)).fetchone()
+        is not None
+    )
+    if shared:
+        records = db.execute(
+            "select u.state,r.message_id from publication_capacity_reservations c "
+            "left join cat_posts p on p.submission_id=c.submission_id "
+            "left join publications u on u.post_id=p.id and u.destination_chat_id=c.destination_chat_id "
+            "left join telegram_message_refs r on r.post_id=p.id and r.chat_id=c.destination_chat_id "
+            "and r.purpose='destination' where c.scope_id=?",
+            (scope,),
+        ).fetchall()
+    else:
+        # Read-only historical evidence remains available before any cutover.
+        with sqlite3.connect((p / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) as legacy:
+            records = legacy.execute(
+                "select u.state,r.message_id from publications u "
+                "left join telegram_message_refs r on r.post_id=u.post_id "
+                "and r.chat_id=u.destination_chat_id and r.purpose='destination'"
+            ).fetchall()
+    states = {}
+    for state, _ in records:
+        states[state] = states.get(state, 0) + 1
+    references = {message for state, message in records if state == "confirmed" and message}
     for row in pub:
         row["receipt_db_match"] = bool(
             row["confirmed"] and row["telegram_message_id"] in references
@@ -279,6 +301,7 @@ with sqlite3.connect((p / "live-only.sqlite3").as_uri() + "?mode=ro", uri=True) 
                 "reason": "some items incomplete, inspect reservation before recovery",
             }
         )
+
 for q in events:
     if q["event"] in ("FAILED", "timeout", "missed", "validator_unavailable"):
         fail.append(q)

@@ -195,6 +195,22 @@ class Database:
         """Create metadata directly only for isolated repository contract tests."""
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
+            from sqlalchemy import insert, select
+
+            from .models import PublicationCapacityScopeModel
+
+            for scope_id in ("production", "legacy"):
+                existing = await connection.scalar(
+                    select(PublicationCapacityScopeModel.id).where(
+                        PublicationCapacityScopeModel.id == scope_id
+                    )
+                )
+                if existing is None:
+                    await connection.execute(
+                        insert(PublicationCapacityScopeModel).values(
+                            id=scope_id, capacity=None, reserved=0
+                        )
+                    )
 
     async def dispose(self) -> None:
         await self.engine.dispose()

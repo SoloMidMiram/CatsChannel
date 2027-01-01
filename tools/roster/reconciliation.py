@@ -1,5 +1,6 @@
 """Read-only cross-ledger conflict report; never authorizes or performs a cutover."""
 
+import re
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -60,6 +61,68 @@ def _invalid_graphs(db):
                 invalid += 1
                 break
     return invalid
+
+
+def _capacity_discrepancies(db):
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"publication_capacity_scopes", "publication_capacity_reservations"} <= tables:
+        return None
+    return db.execute(
+        "SELECT count(*) FROM publication_capacity_scopes s WHERE s.reserved != "
+        "(SELECT count(*) FROM publication_capacity_reservations r WHERE r.scope_id=s.id)"
+    ).fetchone()[0]
+
+
+def _missing_confirmed_parents(db):
+    return db.execute(
+        "SELECT count(*) FROM cat_posts p JOIN publications u ON u.post_id=p.id "
+        "WHERE p.parent_post_id IS NOT NULL AND NOT EXISTS ("
+        "SELECT 1 FROM cat_posts parent JOIN publications pp ON pp.post_id=parent.id "
+        "JOIN telegram_message_refs r ON r.post_id=parent.id AND r.chat_id=pp.destination_chat_id "
+        "WHERE parent.id=p.parent_post_id AND parent.thread_id=p.thread_id "
+        "AND pp.destination_chat_id=u.destination_chat_id AND pp.state='confirmed' "
+        "AND r.purpose='destination' AND r.message_id>0)"
+    ).fetchone()[0]
+
+
+def _inventory(source, authority, pilot_db, authority_db):
+    def keyed(rows):
+        out = {}
+        for row in rows:
+            out.setdefault((row[0], row[1], row[6]), []).append(row)
+        return out
+
+    left, right = keyed(source), keyed(authority)
+    counts = Counter()
+    counts["pilot_duplicate_identities"] = sum(len(v) - 1 for v in left.values() if len(v) > 1)
+    counts["authority_duplicate_identities"] = sum(len(v) - 1 for v in right.values() if len(v) > 1)
+    for key, rows in left.items():
+        peers = right.get(key, ())
+        if not peers:
+            counts["missing_from_authority"] += len(rows)
+        elif len(rows) == len(peers) == 1:
+            if rows[0][12:14] == peers[0][12:14] and rows[0][13] is not None:
+                counts["matching_receipts"] += 1
+            else:
+                counts["conflicting_or_missing_receipts"] += 1
+    counts["authority_only"] = sum(len(rows) for key, rows in right.items() if key not in left)
+    return {
+        **counts,
+        "pilot_unknown_attempts": pilot_db.execute(
+            "SELECT count(*) FROM publication_attempts WHERE outcome='unknown'"
+        ).fetchone()[0],
+        "authority_unknown_attempts": authority_db.execute(
+            "SELECT count(*) FROM publication_attempts WHERE outcome='unknown'"
+        ).fetchone()[0],
+        "pilot_unknown_publications": sum(row[7] in {"sending", "unknown"} for row in source),
+        "authority_unknown_publications": sum(
+            row[7] in {"sending", "unknown"} for row in authority
+        ),
+        "pilot_missing_reply_parents": _missing_confirmed_parents(pilot_db),
+        "authority_missing_reply_parents": _missing_confirmed_parents(authority_db),
+        "pilot_capacity_discrepancies": _capacity_discrepancies(pilot_db),
+        "authority_capacity_discrepancies": _capacity_discrepancies(authority_db),
+    }
 
 
 def inspect(pilot_path, authority_path):
@@ -185,6 +248,7 @@ def inspect(pilot_path, authority_path):
             if unpublished:
                 issues["post_without_publication"] += unpublished
             return {
+                "inventory": _inventory(src, dst, pilot, authority),
                 "pilot_publications": len(src),
                 "authority_publications": len(dst),
                 "issues": dict(sorted(issues.items())),
@@ -202,3 +266,88 @@ def inspect(pilot_path, authority_path):
         raise ReconciliationError("ledger schema or read failure") from error
     finally:
         pilot.close()
+
+
+def verify_shared_history(pilot_path, authority_path, *, scope_id, capacity):
+    """Require every historical pilot receipt in the shared graph and pilot scope."""
+    report = inspect(pilot_path, authority_path)
+    expected_collisions = {
+        "source_identity_collision",
+        "creator_graph_collision",
+        "destination_coordinate_collision",
+    }
+    if any(key not in expected_collisions for key in report["issues"]):
+        raise ReconciliationError("historical publications require reconciliation")
+    inv = report["inventory"]
+    if (
+        inv.get("matching_receipts", 0) != report["pilot_publications"]
+        or inv.get("missing_from_authority", 0)
+        or inv.get("conflicting_or_missing_receipts", 0)
+        or inv.get("pilot_missing_reply_parents", 0)
+        or inv.get("authority_missing_reply_parents", 0)
+        or inv.get("authority_capacity_discrepancies") is None
+        or inv.get("authority_capacity_discrepancies")
+    ):
+        raise ReconciliationError("shared history is not verified")
+    pilot, authority = _open(pilot_path), _open(authority_path)
+    try:
+        scope = authority.execute(
+            "SELECT capacity,reserved FROM publication_capacity_scopes WHERE id=?", (scope_id,)
+        ).fetchone()
+        if not scope or scope[0] != capacity or scope[1] > capacity:
+            raise ReconciliationError("pilot capacity scope unavailable")
+        for provider, video, _, post, parent, _, chat, *_ in _rows(pilot):
+            target = authority.execute(
+                "SELECT p.id,p.parent_post_id,s.id,p.thread_id FROM cat_video_submissions s "
+                "JOIN cat_posts p ON p.submission_id=s.id JOIN publications u ON u.post_id=p.id "
+                "WHERE s.source_provider=? AND s.source_media_id=? AND u.destination_chat_id=?",
+                (provider, video, chat),
+            ).fetchall()
+            if len(target) != 1:
+                raise ReconciliationError("shared publication missing")
+            _, target_parent, submission_id, target_thread_id = target[0]
+            creator_source = pilot.execute(
+                "SELECT t.source_provider,t.source_channel_id FROM cat_posts p "
+                "JOIN cat_threads t ON t.id=p.thread_id WHERE p.id=?",
+                (post,),
+            ).fetchone()
+            creator_id = None
+            if (
+                creator_source
+                and creator_source[0] == "youtube"
+                and re.fullmatch(r"UC[A-Za-z0-9_-]{22}", creator_source[1])
+            ):
+                creator_id = creator_source[1]
+            elif (
+                creator_source
+                and creator_source[0] == "telegram"
+                and re.fullmatch(r"auto:youtube:channel/UC[A-Za-z0-9_-]{22}", creator_source[1])
+            ):
+                creator_id = creator_source[1].removeprefix("auto:youtube:channel/")
+            if creator_id and authority.execute(
+                "SELECT thread_id FROM publication_creator_claims WHERE canonical_channel_id=?",
+                (creator_id,),
+            ).fetchone() != (target_thread_id,):
+                raise ReconciliationError("creator ownership missing or conflicting")
+            reservation = authority.execute(
+                "SELECT scope_id FROM publication_capacity_reservations "
+                "WHERE submission_id=? AND destination_chat_id=?",
+                (submission_id, chat),
+            ).fetchone()
+            if reservation != (scope_id,):
+                raise ReconciliationError("pilot reservation missing")
+
+            def source_of(db, post_id):
+                if post_id is None:
+                    return None
+                return db.execute(
+                    "SELECT s.source_provider,s.source_media_id FROM cat_posts p "
+                    "JOIN cat_video_submissions s ON s.id=p.submission_id WHERE p.id=?",
+                    (post_id,),
+                ).fetchone()
+
+            if source_of(pilot, parent) != source_of(authority, target_parent):
+                raise ReconciliationError("historical parent mismatch")
+    finally:
+        pilot.close()
+        authority.close()

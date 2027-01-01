@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -26,6 +27,7 @@ class PublicationService:
         reply_chains: ReplyChainService,
         transport: PublicationTransport,
         destination_chat_id: int,
+        scope_id: str = "production",
         coordinator: PublicationCoordinator | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         logger: logging.Logger | None = None,
@@ -38,20 +40,57 @@ class PublicationService:
         self.chains = reply_chains
         self.transport = transport
         self.destination = destination_chat_id
+        self.scope_id = scope_id
         self.coordinator = coordinator or PublicationCoordinator()
         self.clock = clock
         self.logger = logger or logging.getLogger(__name__)
 
-    async def approve_pilot(self, submission_id: str) -> Publication:
+    async def configure_capacity(
+        self, capacity: int | None, *, scope_id: str | None = None
+    ) -> None:
+        """Explicitly create this fixed scope before reserving any publication."""
+        async with self.unit_of_work() as uow:
+            await uow.publications.configure_capacity(scope_id or self.scope_id, capacity)
+
+    async def _claim_creator(self, uow, submission):
+        """Claim a stable creator in the database, or preserve unknown attribution."""
+        thread = await uow.threads.get(submission.thread_id)
+        if thread is None:
+            raise PublicationError("publication_not_eligible")
+        source = thread.source
+        channel = None
+        if source.provider == "youtube" and re.fullmatch(r"UC[A-Za-z0-9_-]{22}", source.channel_id):
+            channel = source.channel_id
+        elif source.provider == "telegram" and re.fullmatch(
+            r"auto:youtube:channel/UC[A-Za-z0-9_-]{22}", source.channel_id
+        ):
+            channel = source.channel_id.removeprefix("auto:youtube:channel/")
+        if channel is not None:
+            await uow.publications.claim_creator(channel, thread.id)
+
+    async def approve_pilot(
+        self, submission_id: str, *, scope_id: str | None = None
+    ) -> Publication:
         """Trusted admin command boundary: invocation explicitly approves this intent only."""
         started = time.monotonic()
         try:
             internal_id(submission_id)
             async with self.unit_of_work() as uow:
+                await uow.submissions.lock(submission_id)
                 submission = await uow.submissions.get(submission_id)
                 intent = await uow.intents.get_for_submission(submission_id)
                 if submission is None or submission.status != "validated" or intent is None:
                     raise PublicationError("publication_not_eligible")
+                if intent.mode == "normal_append":
+                    await self._claim_creator(uow, submission)
+                post = await uow.threads.get_post_for_submission(submission_id)
+                prior = (
+                    await uow.publications.get_for_post(post.id, self.destination) if post else None
+                )
+                if prior is None or prior.state in {"pending", "blocked"}:
+                    await uow.publications.reserve_capacity(
+                        submission_id, self.destination, scope_id or self.scope_id
+                    )
             async with self.coordinator.hold(intent.thread_id):
                 # Placement may already have committed in an earlier interrupted request.
                 async with self.unit_of_work() as uow:
@@ -217,6 +256,9 @@ class PublicationService:
                     else "known_rejection"
                 ),
             )
+            if state == "failed":
+                post = await uow.threads.get_post(publication.post_id)
+                await uow.publications.release_capacity(post.submission_id, self.destination)
         log_publication(
             self.logger,
             publication_id=publication_id,

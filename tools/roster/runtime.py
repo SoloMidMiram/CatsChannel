@@ -66,6 +66,11 @@ def configure(digest):
     global approval_digest, production
     approval_digest = digest
     scope = authorize()
+    if (
+        scope.get("shared_authority_cutover") is not True
+        or scope.get("history_reconciled") is not True
+    ):
+        raise PermissionError("shared authority cutover not approved")
     catalog = Path(scope["production_db"])
     if not catalog.is_absolute() or not (state / ".env").is_file():
         raise ValueError("missing private configuration")
@@ -78,7 +83,29 @@ def configure(digest):
         or ledger.samefile(production)
     ):
         raise ValueError("isolated ledger required")
-    os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + str(ledger)
+    from tools.roster.reconciliation import verify_shared_history
+
+    verify_shared_history(ledger, production, scope_id=publication_scope(), capacity=9)
+    os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + str(production)
+
+
+def configure_snapshot():
+    """Resolve existing evidence paths without granting publication authority."""
+    global approval_digest, production
+    data = (state / "authorization.json").read_bytes()
+    scope = json.loads(data)
+    path = Path(scope["production_db"])
+    if not path.is_absolute():
+        raise ValueError("missing production database")
+    production = path.resolve(strict=True)
+    if not production.is_file():
+        raise ValueError("missing production database")
+    approval_digest = hashlib.sha256(data).hexdigest()
+
+
+def publication_scope():
+    """The signed owner window has one immutable capacity scope."""
+    return "pilot:" + approval_digest[:40]
 
 
 def item_dir():

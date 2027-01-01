@@ -197,3 +197,24 @@ They do not establish live channel permissions, real Telegram media acceptance,
 or a private-channel pilot outcome. Those require a separately authorized pilot.
 Migration 0005 intentionally fails on ambiguous legacy destination projections;
 it never deletes or chooses among them. Resolve such data explicitly before upgrade.
+
+
+## Scoped capacity prototype
+
+Migration 0011 adds capacity scopes and reservations to the application database.
+The publication service reserves a submission and destination in the same transaction
+as the scoped counter before placing or sending it. A known rejection releases the
+reservation; an unknown outcome retains it until non-delivery is established. New
+private-pilot commands require an explicitly configured `PILOT_PUBLICATION_SCOPE`
+(`pilot:<identifier>`) and `PILOT_PUBLICATION_CAPACITY`; production uses a separate
+scope. Historical publications are conservatively marked `legacy` by the migration,
+not classified as pilot or production without evidence. A finite production capacity
+cannot be enabled while legacy reservations are unresolved. Downgrade refuses to
+remove active non-legacy reservations or pilot scopes.
+
+The roster source path now requires a reconciled shared database and creates proposals
+in it. It stops before approval or sending; a handoff to shared review is still needed. The offline migration refuses conflicting or uncertain histories and
+creates a new copy rather than modifying either input. Creator claims prevent two
+stable IDs from silently acquiring separate normal threads. Central pilot authorization enforcement,
+independent review, PostgreSQL validation and operational cutover remain open.
+This is not production cutover approval.

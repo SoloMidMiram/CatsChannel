@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from tools.roster.captions import confirmed_parent, roster_caption
-from tools.roster.runtime import authorize, item_dir, production
+from tools.roster.runtime import authorize, item_dir, production, publication_scope
 from tools.roster.runtime import state as pilot
 
 r = item_dir()
@@ -42,15 +42,14 @@ def record(n, fields):
 
 
 receipt = r / "telegram-receipt.json"
-ledger = pilot / "live-only.sqlite3"
+ledger = production
+current_submission_id = None
 from aiogram.methods import SendVideo
 
-from cats_channel.adapters.aiogram_publisher import AiogramPublisher
 from cats_channel.bot.transport import create_configured_bot
 from cats_channel.config import Settings
 from cats_channel.library import verify_download
 from cats_channel.persistence import Database
-from cats_channel.publication.service import PublicationService
 from cats_channel.reply_chains.service import ReplyChainService
 from cats_channel.submissions import (
     LibraryManifestSourceResolver,
@@ -84,17 +83,41 @@ def verify_policy():
     with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
         assert (
             db.execute(
-                "select count(*) from cat_video_submissions where source_media_id=? or cast(validation_evidence as text) like ?",
-                (vid, "%" + media["sha256"] + "%"),
+                "select count(*) from cat_video_submissions where "
+                "(source_media_id=? or cast(validation_evidence as text) like ?) "
+                "and (? is null or id != ?)",
+                (vid, "%" + media["sha256"] + "%", current_submission_id, current_submission_id),
             ).fetchone()[0]
             == 0
         )
         assert (
             db.execute(
-                "select count(*) from publications where state in ('sending','unknown')"
+                "select count(*) from publications u join cat_posts p on p.id=u.post_id "
+                "where u.state in ('sending','unknown') and (? is null or p.submission_id != ?)",
+                (current_submission_id, current_submission_id),
             ).fetchone()[0]
             == 0
         )
+
+
+def require_publication_claim():
+    """The Bot API transport is usable only under the shared authority's send claim."""
+    if current_submission_id is None:
+        raise PermissionError("publication claim unavailable")
+    with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
+        row = db.execute(
+            "select count(*) from cat_video_submissions s "
+            "join cat_posts p on p.submission_id=s.id "
+            "join publications u on u.post_id=p.id and u.destination_chat_id=? "
+            "join publication_attempts a on a.id=u.current_attempt_id and a.publication_id=u.id "
+            "join publication_capacity_reservations c on c.submission_id=s.id "
+            "and c.destination_chat_id=u.destination_chat_id "
+            "where s.id=? and s.source_media_id=? and u.state='sending' "
+            "and a.outcome is null and c.scope_id=?",
+            (destination, current_submission_id, vid, publication_scope()),
+        ).fetchone()
+    if row != (1,):
+        raise PermissionError("publication claim unavailable")
 
 
 class TelegramReceipt:
@@ -111,6 +134,7 @@ class TelegramReceipt:
         assert method.chat_id == destination and actual_parent == expected_parent
         assert hashlib.sha256(method.video.data).hexdigest() == approval["sha256"]
         verify_policy()
+        require_publication_claim()
         method.supports_streaming = True
         method.width = play["width"]
         method.height = play["height"]
@@ -119,10 +143,6 @@ class TelegramReceipt:
         method.caption = roster_caption(meta["title"], shot["handle"], vid)
 
         stamp = time.monotonic()
-        record(
-            "dispatch-reservation.json",
-            {"source": vid, "sha256": media["sha256"], "method": "sendVideo", "limit": 1},
-        )
         authorize()
         response = await make_request(bot, method)
         if response.video and response.video.file_size != media["bytes"]:
@@ -156,6 +176,7 @@ class TelegramReceipt:
 
 
 async def run():
+    global current_submission_id
     db = Database.from_settings(settings)
     bot = create_configured_bot(settings)
     bot.session.middleware(TelegramReceipt())
@@ -197,6 +218,7 @@ async def run():
         res = await submit.submit(SubmissionRequest(local, selected_thread_id=thread.id))
         assert res.disposition == "created"
         sid = res.submission_id
+        current_submission_id = sid
         async with db.unit_of_work() as unit:
             sub = await unit.submissions.get(sid)
             assert (
@@ -207,11 +229,7 @@ async def run():
             assert sub.status == "validated" and sub.thread_id == thread.id
             assert await unit.threads.get_post_for_submission(sid) is None
             existing = await unit.intents.get_for_submission(sid)
-        sender = AiogramPublisher(bot, settings, destination_chat_id=destination, video_only=True)
         chains = ReplyChainService(db.unit_of_work, destination_chat_id=destination)
-        service = PublicationService(
-            db.unit_of_work, reply_chains=chains, transport=sender, destination_chat_id=destination
-        )
         if existing is None:
             await chains.create_normal_intent(sid, sub.thread_id)
         verify_policy()
@@ -224,37 +242,29 @@ async def run():
                 "deadline": expires,
             },
         )
-        pub = await asyncio.wait_for(service.approve_pilot(sub.id), timeout=130)
-        assert pub.state == "confirmed"
-        async with db.unit_of_work() as unit:
-            projection = await unit.projections.get_destination(
-                post_id=pub.post_id, chat_id=destination
-            )
-            assert (
-                projection.reference.message_id == read("telegram-receipt.json")["id"]
-                and projection.reference.chat_id == destination
-            )
-            assert (
-                await unit.publications.get_for_post(pub.post_id, destination)
-            ).state == "confirmed"
-        record(
-            "confirmed.json",
-            {
-                "id": projection.reference.message_id,
-                "status": pub.state,
-                "publication": pub.id,
-                "item": vid,
-                "destination_verified": True,
-                "streaming_requested": True,
-                "verified_video": True,
-            },
-        )
-        (r / "private-link").write_text(
-            "https://t.me/c/" + str(destination)[4:] + "/" + str(projection.reference.message_id)
-        )
+        raise RuntimeError("roster proposal awaits shared review approval")
     finally:
         await bot.session.close()
         await db.dispose()
+
+
+def publication_state():
+    """Report durable ownership without inferring that a missing log means no send."""
+    try:
+        item = globals().get("vid")
+        if not item:
+            return "unavailable"
+        with sqlite3.connect(production.as_uri() + "?mode=ro", uri=True) as db:
+            row = db.execute(
+                "select u.state from cat_video_submissions s "
+                "left join cat_posts p on p.submission_id=s.id "
+                "left join publications u on u.post_id=p.id "
+                "where s.source_provider='youtube' and s.source_media_id=?",
+                (item,),
+            ).fetchone()
+        return (row[0] or "reserved") if row else "not_recorded"
+    except (OSError, sqlite3.Error):
+        return "unavailable"
 
 
 def main():
@@ -269,7 +279,6 @@ def main():
                 for name in [
                     "confirmed.json",
                     "intent-placed.json",
-                    "dispatch-reservation.json",
                     "telegram-receipt.json",
                 ]
             )
@@ -338,13 +347,11 @@ def main():
                 meta["channel_id"] == shot["channel_id"] and meta["title"] and meta["metadata_only"]
             )
             with sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True) as db:
-                assert (
-                    db.execute(
-                        "select count(*) from publications where state!='confirmed'"
-                    ).fetchone()[0]
-                    == 0
-                )
-                assert db.execute("select count(*) from publications").fetchone()[0] < 9
+                scope = db.execute(
+                    "select capacity,reserved from publication_capacity_scopes where id=?",
+                    (publication_scope(),),
+                ).fetchone()
+                assert scope is not None and scope[0] == 9 and scope[1] < scope[0]
                 assert (
                     db.execute(
                         "select count(*) from cat_video_submissions where source_media_id=? or cast(validation_evidence as text) like ?",
@@ -367,7 +374,7 @@ def main():
                             (Path(t.filename).name, t.lineno)
                             for t in traceback.extract_tb(x.__traceback__)[-5:]
                         ],
-                        "dispatched": (r / "dispatch-reservation.json").exists(),
+                        "publication_state": publication_state(),
                     }
                 ),
                 file=f,

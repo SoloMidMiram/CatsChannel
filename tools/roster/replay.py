@@ -120,24 +120,49 @@ def offline_window():
         (root / ".env").touch()
         ledger = root / "live-only.sqlite3"
         catalog = root / "catalog.sqlite3"
-        submissions = "create table cat_video_submissions(source_media_id text,provenance text)"
-        with sqlite3.connect(catalog) as db:
-            db.execute(submissions)
+        submissions = (
+            "create table cat_video_submissions(id text, source_media_id text, provenance text)"
+        )
+        scope_id = "pilot:" + "a" * 40
         with sqlite3.connect(ledger) as db:
+            db.execute(submissions)
+        with sqlite3.connect(catalog) as db:
             db.executescript(
                 submissions
                 + """;
-            create table publications(state text);
-            create table publication_attempts(outcome text);
-            create table telegram_message_refs(purpose text,message_id integer);
+            create table cat_posts(id text, submission_id text);
+            create table publications(id text, post_id text, destination_chat_id integer, state text, current_attempt_id text);
+            create table publication_attempts(id text, outcome text, recovery text);
+            create table telegram_message_refs(post_id text, chat_id integer, purpose text,message_id integer);
+            create table publication_capacity_scopes(id text, capacity integer, reserved integer);
+            create table publication_capacity_reservations(submission_id text, destination_chat_id integer, scope_id text);
             """
             )
+            db.execute("insert into publication_capacity_scopes values (?,9,0)", (scope_id,))
 
         def confirm(n):
-            with sqlite3.connect(ledger) as db:
-                db.execute("insert into publications values ('confirmed')")
-                db.execute("insert into publication_attempts values ('confirmed')")
-                db.execute("insert into telegram_message_refs values ('destination',?)", (n,))
+            with sqlite3.connect(catalog) as db:
+                key = str(n)
+                vid = "already0000" if n == 1 else "prior000000" if n == 2 else f"candidate0{n - 2}"
+                db.execute("insert into cat_video_submissions values (?,?,?)", (key, vid, "{}"))
+                db.execute("insert into cat_posts values (?,?)", (key, key))
+                db.execute(
+                    "insert into publications values (?,?,?,'confirmed',?)",
+                    (key, key, -100123, key),
+                )
+                db.execute("insert into publication_attempts values (?,'confirmed',NULL)", (key,))
+                db.execute(
+                    "insert into telegram_message_refs values (?,?,'destination',?)",
+                    (key, -100123, n),
+                )
+                db.execute(
+                    "insert into publication_capacity_reservations values (?,?,?)",
+                    (key, -100123, scope_id),
+                )
+                db.execute(
+                    "update publication_capacity_scopes set reserved=reserved+1 where id=?",
+                    (scope_id,),
+                )
 
         confirm(1)
         confirm(2)
@@ -199,6 +224,7 @@ def offline_window():
             patch.object(runtime, "state", root, create=True),
             patch.object(runtime, "production", catalog, create=True),
             patch.object(runtime, "approval_digest", digest, create=True),
+            patch.object(runtime, "publication_scope", lambda: scope_id),
             patch.object(runtime, "time", clock),
         ):
             from tools.roster import cadence as worker

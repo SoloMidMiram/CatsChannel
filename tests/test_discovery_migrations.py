@@ -78,7 +78,7 @@ def test_upgrade_downgrade_reupgrade_preserves_legacy(migrated_database):
     command.upgrade(config, "head")
     command.check(config)
     assert asyncio.run(execute("SELECT version_num FROM alembic_version", fetch=True)) == [
-        ("0010_discovery_review_handoffs",)
+        ("0011_publication_capacity",)
     ]
     assert asyncio.run(execute("SELECT version FROM watchlist_control WHERE id=1", fetch=True)) == [
         (0,)
@@ -173,3 +173,67 @@ def test_pending_handoffs_block_lossy_downgrade(migrated_database):
     command.downgrade(config, "0009_discovery_ledger")
     command.upgrade(config, "head")
     command.check(config)
+
+
+def test_capacity_migration_backfills_existing_publication_without_inventing_scope(
+    migrated_database,
+):
+    config, execute, url, options = migrated_database
+    if options:
+        pytest.skip("SQLite restore test; PostgreSQL migration suite is separate")
+    from cats_channel.persistence import Database, SourceIdentity
+    from cats_channel.reply_chains.service import ReplyChainService
+
+    command.upgrade(config, "0010_discovery_review_handoffs")
+
+    async def seed():
+        database = Database(url)
+        try:
+            async with database.unit_of_work() as uow:
+                thread = await uow.threads.get_or_create(SourceIdentity("youtube", "creator"))
+                submission = await uow.submissions.create(
+                    source_provider="youtube",
+                    source_media_id="historical",
+                    source_channel_id="creator",
+                    source_identity_status="verified",
+                    thread_id=thread.id,
+                    status="validated",
+                )
+            chains = ReplyChainService(database.unit_of_work, destination_chat_id=-100123)
+            intent = await chains.create_normal_intent(submission.id, thread.id)
+            post = await chains.finalize_intent(intent.id)
+            async with database.unit_of_work() as uow:
+                await uow.publications.create(post.post_id, -100123)
+        finally:
+            await database.dispose()
+
+    asyncio.run(seed())
+    command.upgrade(config, "head")
+    command.check(config)
+    assert asyncio.run(
+        execute(
+            "SELECT scope_id, COUNT(*) FROM publication_capacity_reservations GROUP BY scope_id",
+            fetch=True,
+        )
+    ) == [("legacy", 1)]
+    assert asyncio.run(
+        execute("SELECT reserved FROM publication_capacity_scopes WHERE id='legacy'", fetch=True)
+    ) == [(1,)]
+
+    async def finite_capacity_is_blocked():
+        from cats_channel.publication.errors import PublicationError
+
+        database = Database(url)
+        try:
+            with pytest.raises(PublicationError, match="publication_legacy_capacity_unresolved"):
+                async with database.unit_of_work() as uow:
+                    await uow.publications.configure_capacity("production", 2)
+        finally:
+            await database.dispose()
+
+    asyncio.run(finite_capacity_is_blocked())
+    command.downgrade(config, "0010_discovery_review_handoffs")
+    command.upgrade(config, "head")
+    assert asyncio.run(
+        execute("SELECT COUNT(*) FROM publication_capacity_reservations", fetch=True)
+    ) == [(1,)]

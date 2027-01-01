@@ -304,13 +304,9 @@ def test_stage_import_and_double_send_fence(worker, monkeypatch):
     )
     import asyncio
 
-    with pytest.raises(TimeoutError):
+    with pytest.raises(PermissionError, match="publication claim unavailable"):
         asyncio.run(receipt(send, None, method))
-    assert method.reply_parameters.message_id == 1262
-    assert method.parse_mode == "HTML" and "<a href=" in method.caption
-    with pytest.raises(FileExistsError):
-        asyncio.run(receipt(send, None, method))
-    assert send.await_count == 1
+    send.assert_not_awaited()
 
 
 def test_failed_download_falls_back_and_remaining_slots_continue(worker, monkeypatch):

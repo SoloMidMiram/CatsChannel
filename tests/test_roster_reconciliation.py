@@ -125,3 +125,18 @@ def test_reconciled_unknown_remains_auditable_without_false_outstanding_attempt(
     with sqlite3.connect(pilot) as db:
         db.execute("UPDATE publication_attempts SET recovery='operator_required'")
     assert inspect(pilot, authority)["issues"]["pilot_nonconfirmed_attempt"] == 1
+
+
+def test_inventory_distinguishes_matching_missing_and_conflicting_receipts(tmp_path):
+    pilot, authority = tmp_path / "pilot.db", tmp_path / "authority.db"
+    ledger(pilot)
+    ledger(authority)
+    assert inspect(pilot, authority)["inventory"]["matching_receipts"] == 1
+    with sqlite3.connect(authority) as db:
+        db.execute("UPDATE telegram_message_refs SET message_id=19")
+    assert inspect(pilot, authority)["inventory"]["conflicting_or_missing_receipts"] == 1
+    with sqlite3.connect(authority) as db:
+        db.execute("UPDATE cat_video_submissions SET source_media_id='other'")
+    inventory = inspect(pilot, authority)["inventory"]
+    assert inventory["missing_from_authority"] == inventory["authority_only"] == 1
+    assert inventory["pilot_capacity_discrepancies"] is None

@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     channel_id: str | None = None
     review_channel_id: int | None = None
     review_isolation_mode: Literal["separate", "private_pilot"] = "separate"
+    pilot_publication_scope: str | None = Field(
+        default=None, pattern=r"^pilot:[A-Za-z0-9_-]{1,60}$"
+    )
+    pilot_publication_capacity: int | None = Field(default=None, ge=1)
     reply_entries_enabled: bool = False
     bot_api_proxy: AnyUrl | None = None
     bot_api_proxy_enabled: bool = True

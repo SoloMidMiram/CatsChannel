@@ -286,6 +286,9 @@ def create_bot_application(
                     and settings.review_isolation_mode == "private_pilot"
                     else ()
                 ),
+                pilot_scope_required=settings.review_isolation_mode == "private_pilot",
+                pilot_scope=settings.pilot_publication_scope,
+                pilot_capacity=settings.pilot_publication_capacity,
                 rejection_notifier=owned_bot.send_message,
                 logger=app_logger,
             )

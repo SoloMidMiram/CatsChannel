@@ -163,7 +163,11 @@ async def test_dispatcher_intake_approval_projection_button_and_duplicate(db, tm
     media.acquire_async.return_value = item
     app = create_bot_application(
         settings(
-            download_dir=tmp_path, review_isolation_mode="private_pilot", review_channel_id=DEST
+            download_dir=tmp_path,
+            review_isolation_mode="private_pilot",
+            review_channel_id=DEST,
+            pilot_publication_scope="pilot:test",
+            pilot_publication_capacity=9,
         ),
         bot=bot,
         media_service=media,
@@ -223,7 +227,12 @@ async def test_ineligible_pilot_has_matching_failure_and_completion_logs(db, cap
     session = PublishingSession()
     bot = Bot("123456:TEST_TOKEN", session=session)
     app = create_bot_application(
-        settings(review_isolation_mode="private_pilot", review_channel_id=DEST),
+        settings(
+            review_isolation_mode="private_pilot",
+            review_channel_id=DEST,
+            pilot_publication_scope="pilot:test",
+            pilot_publication_capacity=9,
+        ),
         bot=bot,
         persistence_unit_of_work=db.unit_of_work,
         logger=configure_logging("INFO"),

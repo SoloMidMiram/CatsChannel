@@ -858,3 +858,17 @@ async def test_public_reply_video_goes_to_review_and_preserves_creator_tail(chai
         assert delivery.sends[-1][1] == TelegramMessageRef(CHANNEL, 1)
     finally:
         await bot.session.close()
+
+
+async def test_rejection_releases_preplacement_capacity(review_setup):
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db, submission, _, _, service = review_setup
+    item = await service.enqueue(submission.id)
+    async with db.unit_of_work() as uow:
+        await uow.publications.configure_capacity("pilot:reject", 1)
+        await uow.publications.reserve_capacity(submission.id, DESTINATION, "pilot:reject")
+    result = await service.reject(item.id, item.version, actor_id=42, chat_id=CHAT, message_id=99)
+    assert result.decision_state == "rejected"
+    async with db.session_factory() as session:
+        assert (await session.get(PublicationCapacityScopeModel, "pilot:reject")).reserved == 0

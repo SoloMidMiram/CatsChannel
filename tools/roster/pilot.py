@@ -56,6 +56,8 @@ def main():
                 production_db=None,
                 video_and_audio=False,
                 private_delivery=False,
+                shared_authority_cutover=False,
+                history_reconciled=False,
             )
             print(
                 json.dumps(
@@ -77,6 +79,7 @@ def main():
         return
     runtime.bind(args.state)
     if args.action == "snapshot":
+        runtime.configure_snapshot()
         runpy.run_module("tools.roster.snapshot_live", run_name="__main__")
         return
     runtime.configure(args.approval_sha256)

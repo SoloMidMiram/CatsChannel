@@ -26,6 +26,9 @@ class ReviewService:
         destination_chat_id,
         admin_user_id,
         auto_approve_ids=(),
+        pilot_scope_required=False,
+        pilot_scope=None,
+        pilot_capacity=None,
         rejection_notifier=None,
         logger=None,
     ):
@@ -36,6 +39,9 @@ class ReviewService:
         self.destination = destination_chat_id
         self.admin = admin_user_id
         self.auto_approve_ids = frozenset(auto_approve_ids)
+        self.pilot_scope_required = pilot_scope_required
+        self.pilot_scope = pilot_scope
+        self.pilot_capacity = pilot_capacity
         self.rejection_notifier = rejection_notifier
         self.logger = logger or logging.getLogger("cats_channel")
 
@@ -171,7 +177,17 @@ class ReviewService:
     async def _publish_approved(self, item):
         # A committed audit decision owns this invocation; concurrent clicks cannot send.
         try:
-            publication = await self.publisher.approve_pilot(item.submission_id)
+            if self.pilot_scope_required:
+                if self.pilot_scope is None or self.pilot_capacity is None:
+                    raise ReviewError("review_publication_unavailable")
+                await self.publisher.configure_capacity(
+                    self.pilot_capacity, scope_id=self.pilot_scope
+                )
+                publication = await self.publisher.approve_pilot(
+                    item.submission_id, scope_id=self.pilot_scope
+                )
+            else:
+                publication = await self.publisher.approve_pilot(item.submission_id)
         except asyncio.CancelledError:
             await complete_cleanup(
                 self._finish_approval(
@@ -219,6 +235,8 @@ class ReviewService:
             if await uow.threads.get_post_for_submission(item.submission_id) is not None:
                 raise ReviewError("review_already_placed")
             claimed = await uow.reviews.reject(item, actor_id, datetime.now(UTC), reason)
+            if claimed:
+                await uow.publications.release_capacity(item.submission_id, self.destination)
             result = await uow.reviews.get(item_id)
             handoff = await uow.handoffs.get_for_submission(item.submission_id) if claimed else None
         # Notification is after the durable terminal decision; never retry the decision.
