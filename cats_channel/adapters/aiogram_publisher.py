@@ -33,12 +33,15 @@ def destination_link(reference: TelegramMessageRef) -> str | None:
 
 
 class AiogramPublisher:
-    def __init__(self, bot: Bot, settings: Settings, *, destination_chat_id: int):
+    def __init__(
+        self, bot: Bot, settings: Settings, *, destination_chat_id: int, video_only: bool = False
+    ):
         self.bot = bot
         self.settings = settings
         if type(destination_chat_id) is not int or destination_chat_id == 0:
             raise ValueError("Expected numeric destination")
         self.destination = destination_chat_id
+        self.video_only = video_only
 
     def _local_bytes(self, submission):
         media = submission.provenance.get("media", {})
@@ -137,6 +140,8 @@ class AiogramPublisher:
             else None
         )
         try:
+            if self.video_only and (not video or reply_markup is not None):
+                raise DeliveryRejected()
             if caption is None:
                 caption = link_caption(submission, review=False)
             extra = {"reply_markup": reply_markup} if reply_markup is not None else {}
@@ -172,6 +177,11 @@ class AiogramPublisher:
         except (TelegramBadRequest, TelegramForbiddenError):
             # Bot API rejects the operation, including a deleted exact parent.
             raise DeliveryRejected() from None
+        if self.video_only and (
+            message.video is None or message.chat.id != self.destination or message.message_id <= 0
+        ):
+            # Telegram may already have delivered. Keep this outcome uncertain.
+            raise RuntimeError("unverified video receipt")
         return TelegramMessageRef(message.chat.id, message.message_id)
 
     async def install_markup(self, reference, *, token, child):

@@ -553,3 +553,408 @@ async def test_invalid_returned_coordinates_remain_unknown(chain_database, monke
             await uow.projections.get_destination(post_id=result.post_id, chat_id=DESTINATION)
             is None
         )
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_reconciliation_preserves_uncertain_attempt_evidence(chain_database, confirmed):
+    from sqlalchemy import select
+
+    from cats_channel.persistence.models import PublicationAttemptModel
+
+    service = publisher(chain_database)
+    submission, _ = await pending(chain_database, service)
+    service.transport.error = TimeoutError()
+    unknown = await service.approve_pilot(submission.id)
+    async with chain_database.unit_of_work() as uow:
+        prior = await uow.publications.current_attempt(unknown)
+    if confirmed:
+        result = await service.reconcile(unknown.id, reference=TelegramMessageRef(DESTINATION, 333))
+        assert result.state == "confirmed"
+    else:
+        result = await service.reconcile(unknown.id, non_delivery_proven=True)
+        assert result.state == "failed"
+        await service.requeue_failed(unknown.id)
+        service.transport.error = None
+        assert (await service.approve_pilot(submission.id)).state == "confirmed"
+    async with chain_database.session_factory() as session:
+        original = await session.scalar(
+            select(PublicationAttemptModel).where(PublicationAttemptModel.id == prior.id)
+        )
+        assert original.outcome == "unknown"
+        assert original.error_category == "delivery_uncertain"
+        assert original.recovery == (
+            "confirmed_reference" if confirmed else "operator_non_delivery"
+        )
+
+
+async def test_independent_publishers_do_not_resend_same_inflight_video_on_sqlite(chain_database):
+    if chain_database.engine.dialect.name != "sqlite":
+        pytest.skip("SQLite production-engine test")
+    transport = Transport()
+    transport.started, transport.release = asyncio.Event(), asyncio.Event()
+    first = publisher(chain_database, transport)
+    second = publisher(chain_database, transport)
+    submission, _ = await pending(chain_database, first)
+    active = asyncio.create_task(first.approve_pilot(submission.id))
+    try:
+        await asyncio.wait_for(transport.started.wait(), 5)
+        observed = await second.approve_pilot(submission.id)
+        assert observed.state == "sending"
+        assert len(transport.sends) == 1
+    finally:
+        transport.release.set()
+    assert (await asyncio.wait_for(active, 5)).state == "confirmed"
+    async with chain_database.unit_of_work() as uow:
+        post = await uow.threads.get_post_for_submission(submission.id)
+        publication = await uow.publications.get_for_post(post.id, DESTINATION)
+        attempt = await uow.publications.current_attempt(publication)
+        assert publication.state == "confirmed" and attempt.number == 1
+
+
+async def test_sqlite_competing_claims_reserve_only_one_attempt(chain_database):
+    if chain_database.engine.dialect.name != "sqlite":
+        pytest.skip("SQLite production-engine test")
+    from sqlalchemy.exc import OperationalError
+
+    service = publisher(chain_database)
+    _, intent = await pending(chain_database, service)
+    post = await service.chains.finalize_intent(intent.id)
+    async with chain_database.unit_of_work() as uow:
+        publication = await uow.publications.create(post.post_id, DESTINATION)
+    ready = asyncio.Event()
+    count = 0
+
+    async def claim():
+        nonlocal count
+        async with chain_database.unit_of_work() as uow:
+            count += 1
+            if count == 2:
+                ready.set()
+            await asyncio.wait_for(ready.wait(), 5)
+            return await uow.publications.claim(publication, NOW)
+
+    results = await asyncio.wait_for(asyncio.gather(claim(), claim(), return_exceptions=True), 10)
+    assert sum(isinstance(item, (PublicationError, OperationalError)) for item in results) == 1
+    assert sum(not isinstance(item, BaseException) for item in results) == 1
+    async with chain_database.unit_of_work() as uow:
+        stored = await uow.publications.get(publication.id)
+        attempt = await uow.publications.current_attempt(stored)
+    assert stored.state == "sending" and attempt.number == 1
+
+
+async def test_sqlite_competing_workers_cannot_insert_same_source_identity(chain_database):
+    if chain_database.engine.dialect.name != "sqlite":
+        pytest.skip("SQLite production-engine test")
+    from sqlalchemy.exc import OperationalError
+
+    from cats_channel.persistence.errors import DuplicateSourceMediaError
+
+    ready = asyncio.Event()
+    count = 0
+
+    async def insert_submission():
+        nonlocal count
+        async with chain_database.unit_of_work() as uow:
+            count += 1
+            if count == 2:
+                ready.set()
+            await asyncio.wait_for(ready.wait(), 5)
+            return await uow.submissions.create(
+                source_provider="youtube", source_media_id="same-video", status="pending"
+            )
+
+    results = await asyncio.wait_for(
+        asyncio.gather(insert_submission(), insert_submission(), return_exceptions=True), 10
+    )
+    assert sum(not isinstance(item, BaseException) for item in results) == 1
+    assert (
+        sum(isinstance(item, (DuplicateSourceMediaError, OperationalError)) for item in results)
+        == 1
+    )
+    async with chain_database.unit_of_work() as uow:
+        assert await uow.submissions.get_by_source_media("youtube", "same-video") is not None
+
+
+async def test_last_pilot_capacity_slot_has_one_winner_and_production_is_separate(chain_database):
+    from sqlalchemy.exc import OperationalError
+
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db = chain_database
+    first = publisher(db, scope_id="pilot:capacity-test")
+    second = publisher(db, scope_id="pilot:capacity-test")
+    await first.configure_capacity(1)
+    a, _ = await pending(db, first, source="capacity-a")
+    b, _ = await pending(db, second, source="capacity-b")
+    results = await asyncio.wait_for(
+        asyncio.gather(
+            first.approve_pilot(a.id), second.approve_pilot(b.id), return_exceptions=True
+        ),
+        10,
+    )
+    assert sum(getattr(item, "state", None) == "confirmed" for item in results) == 1
+    assert sum(isinstance(item, (PublicationError, OperationalError)) for item in results) == 1
+    async with db.session_factory() as session:
+        pilot = await session.get(PublicationCapacityScopeModel, "pilot:capacity-test")
+        production = await session.get(PublicationCapacityScopeModel, "production")
+        assert pilot.reserved == pilot.capacity == 1
+        assert production.reserved == 0
+
+
+async def test_capacity_survives_restart_and_unknown_then_releases_on_proven_nondelivery(
+    chain_database, monkeypatch
+):
+    from cats_channel.persistence.models import (
+        PublicationCapacityReservationModel,
+        PublicationCapacityScopeModel,
+    )
+
+    db = chain_database
+    first = publisher(db, scope_id="pilot:restart-test")
+    await first.configure_capacity(1)
+    submission, _ = await pending(db, first, source="restart-capacity")
+    finalize = first.chains.finalize_intent
+
+    async def crash(*args, **kwargs):
+        raise RuntimeError("crash after reserve")
+
+    monkeypatch.setattr(first.chains, "finalize_intent", crash)
+    with pytest.raises(PublicationError):
+        await first.approve_pilot(submission.id)
+    async with db.session_factory() as session:
+        reservation = await session.get(
+            PublicationCapacityReservationModel,
+            {"submission_id": submission.id, "destination_chat_id": DESTINATION},
+        )
+        assert reservation.scope_id == "pilot:restart-test"
+        assert (
+            await session.get(PublicationCapacityScopeModel, "pilot:restart-test")
+        ).reserved == 1
+    monkeypatch.setattr(first.chains, "finalize_intent", finalize)
+    restarted = publisher(db, scope_id="pilot:restart-test")
+    restarted.transport.error = TimeoutError()
+    result = await restarted.approve_pilot(submission.id)
+    assert result.state == "unknown"
+    async with db.session_factory() as session:
+        assert (
+            await session.get(PublicationCapacityScopeModel, "pilot:restart-test")
+        ).reserved == 1
+    assert (await restarted.reconcile(result.id, non_delivery_proven=True)).state == "failed"
+    async with db.session_factory() as session:
+        assert (
+            await session.get(PublicationCapacityScopeModel, "pilot:restart-test")
+        ).reserved == 0
+
+
+async def test_production_and_pilot_scopes_enforce_independent_limits(chain_database):
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db = chain_database
+    transport = Transport()
+    prod = publisher(db, transport)
+    pilot = publisher(db, transport, scope_id="pilot:isolation")
+    await prod.configure_capacity(1)
+    await pilot.configure_capacity(1)
+    a, _ = await pending(db, prod, source="prod-capacity")
+    b, _ = await pending(db, pilot, source="pilot-capacity")
+    assert (await prod.approve_pilot(a.id)).state == "confirmed"
+    assert (await pilot.approve_pilot(b.id)).state == "confirmed"
+    async with db.session_factory() as session:
+        assert (await session.get(PublicationCapacityScopeModel, "production")).reserved == 1
+        assert (await session.get(PublicationCapacityScopeModel, "pilot:isolation")).reserved == 1
+
+
+async def test_proven_failed_publication_does_not_rereserve_until_requeued(chain_database):
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db = chain_database
+    pilot = publisher(db, scope_id="pilot:release")
+    await pilot.configure_capacity(1)
+    submission, _ = await pending(db, pilot, source="failed-capacity")
+    pilot.transport.error = DeliveryRejected()
+    result = await pilot.approve_pilot(submission.id)
+    assert result.state == "failed"
+    assert (await pilot.approve_pilot(submission.id)).state == "failed"
+    async with db.session_factory() as session:
+        assert (await session.get(PublicationCapacityScopeModel, "pilot:release")).reserved == 0
+
+
+async def test_same_youtube_video_from_different_media_providers_cannot_publish_twice(
+    chain_database,
+):
+    from cats_channel.persistence import SourceIdentity
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db = chain_database
+    service = publisher(db)
+    thread, youtube = await seed(db, "creator-canonical", source_media_id="abcdefghijk")
+    await service.chains.create_normal_intent(youtube.id, thread.id)
+    async with db.unit_of_work() as uow:
+        telegram_thread = await uow.threads.get_or_create(SourceIdentity("telegram", "relay"))
+        telegram = await uow.submissions.create(
+            source_provider="telegram",
+            source_media_id="different-file-id",
+            source_identity_status="user_selected",
+            thread_id=telegram_thread.id,
+            status="validated",
+            media_origin="telegram_native",
+            provenance={
+                "media": {
+                    "adapter": "telegram_native",
+                    "requested_video": {"video_id": "abcdefghijk", "correlation": "reply"},
+                },
+                "source_resolution": {
+                    "status": "unresolved",
+                    "method": "identity_not_verified",
+                    "evidence": {},
+                },
+                "telegram": {"file_id": "fixture", "file_unique_id": "different-file-id"},
+            },
+        )
+    await service.chains.create_normal_intent(telegram.id, telegram_thread.id)
+    assert (await service.approve_pilot(youtube.id)).state == "confirmed"
+    with pytest.raises(PublicationError):
+        await service.approve_pilot(telegram.id)
+    assert len(service.transport.sends) == 1
+    async with db.session_factory() as session:
+        assert (await session.get(PublicationCapacityScopeModel, "production")).reserved == 1
+
+
+async def test_two_workers_race_same_canonical_video_across_providers(chain_database):
+    from sqlalchemy.exc import OperationalError
+
+    from cats_channel.persistence import SourceIdentity
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db = chain_database
+    transport = Transport()
+    first, second = publisher(db, transport), publisher(db, transport)
+    thread, youtube = await seed(db, "creator-canonical-race", source_media_id="abcdefghijk")
+    await first.chains.create_normal_intent(youtube.id, thread.id)
+    async with db.unit_of_work() as uow:
+        relay = await uow.threads.get_or_create(SourceIdentity("telegram", "relay-race"))
+        telegram = await uow.submissions.create(
+            source_provider="telegram",
+            source_media_id="different-file-race",
+            source_identity_status="user_selected",
+            thread_id=relay.id,
+            status="validated",
+            media_origin="telegram_native",
+            provenance={
+                "media": {
+                    "adapter": "telegram_native",
+                    "requested_video": {"video_id": "abcdefghijk", "correlation": "reply"},
+                },
+                "source_resolution": {
+                    "status": "unresolved",
+                    "method": "identity_not_verified",
+                    "evidence": {},
+                },
+                "telegram": {"file_id": "fixture", "file_unique_id": "different-file-race"},
+            },
+        )
+    await second.chains.create_normal_intent(telegram.id, relay.id)
+    results = await asyncio.wait_for(
+        asyncio.gather(
+            first.approve_pilot(youtube.id),
+            second.approve_pilot(telegram.id),
+            return_exceptions=True,
+        ),
+        10,
+    )
+    assert sum(getattr(item, "state", None) == "confirmed" for item in results) == 1
+    assert sum(isinstance(item, (PublicationError, OperationalError)) for item in results) == 1
+    assert len(transport.sends) == 1
+    async with db.session_factory() as session:
+        assert (await session.get(PublicationCapacityScopeModel, "production")).reserved == 1
+
+
+async def test_offline_capacity_configuration_needs_no_telegram_session(tmp_path):
+    from argparse import Namespace
+
+    from cats_channel.config import Settings
+    from cats_channel.persistence import Database
+    from cats_channel.publication.admin import execute
+
+    url = f"sqlite+aiosqlite:///{tmp_path / 'capacity.sqlite3'}"
+    db = Database(url)
+    await db.create_schema_for_tests()
+    await db.dispose()
+    args = Namespace(action="configure-capacity", scope="production", capacity=3)
+    result = await execute(
+        Settings(_env_file=None, database_url=url, channel_id=str(DESTINATION)), args
+    )
+    assert result == {"status": "capacity_configured", "scope": "production", "capacity": 3}
+
+
+async def test_two_writers_cannot_create_separate_threads_for_same_stable_creator(chain_database):
+    from sqlalchemy.exc import OperationalError
+
+    from cats_channel.persistence import SourceIdentity
+    from cats_channel.persistence.models import PublicationCreatorClaimModel
+
+    db = chain_database
+    transport = Transport()
+    first, second = publisher(db, transport), publisher(db, transport)
+    creator = "UC" + "a" * 22
+    youtube_thread, youtube = await seed(db, creator, source_media_id="youtube0001")
+    await first.chains.create_normal_intent(youtube.id, youtube_thread.id)
+    async with db.unit_of_work() as uow:
+        relay = await uow.threads.get_or_create(
+            SourceIdentity("telegram", "auto:youtube:channel/" + creator)
+        )
+        telegram = await uow.submissions.create(
+            source_provider="telegram",
+            source_media_id="relay-file",
+            source_identity_status="user_selected",
+            thread_id=relay.id,
+            status="validated",
+            media_origin="telegram_native",
+            provenance={
+                "media": {
+                    "adapter": "telegram_native",
+                    "requested_video": {
+                        "video_id": "telegram001",
+                        "correlation": "reply",
+                        "channel": "channel/" + creator,
+                    },
+                },
+                "source_resolution": {
+                    "status": "unresolved",
+                    "method": "identity_not_verified",
+                    "evidence": {},
+                },
+                "telegram": {"file_id": "fixture", "file_unique_id": "relay-file"},
+            },
+        )
+    await second.chains.create_normal_intent(telegram.id, relay.id)
+    results = await asyncio.wait_for(
+        asyncio.gather(
+            first.approve_pilot(youtube.id),
+            second.approve_pilot(telegram.id),
+            return_exceptions=True,
+        ),
+        10,
+    )
+    assert sum(getattr(item, "state", None) == "confirmed" for item in results) == 1
+    assert sum(isinstance(item, (PublicationError, OperationalError)) for item in results) == 1
+    assert len(transport.sends) == 1
+    async with db.session_factory() as session:
+        claim = await session.get(PublicationCreatorClaimModel, creator)
+        assert claim.thread_id in {youtube_thread.id, relay.id}
+
+
+async def test_same_stable_creator_reuses_confirmed_tail_across_scopes(chain_database):
+    creator = "UC" + "b" * 22
+    transport = Transport()
+    prod = publisher(chain_database, transport)
+    pilot = publisher(chain_database, transport, scope_id="pilot:creator-test")
+    await pilot.configure_capacity(2)
+    first_thread, first = await seed(chain_database, creator, source_media_id="creator0001")
+    await prod.chains.create_normal_intent(first.id, first_thread.id)
+    assert (await prod.approve_pilot(first.id)).state == "confirmed"
+    second_thread, second = await seed(chain_database, creator, source_media_id="creator0002")
+    assert second_thread.id == first_thread.id
+    await pilot.chains.create_normal_intent(second.id, second_thread.id)
+    assert (await pilot.approve_pilot(second.id)).state == "confirmed"
+    assert transport.sends[-1][1] == TelegramMessageRef(DESTINATION, 1)

@@ -15,9 +15,25 @@ from .service import PublicationService
 
 async def execute(settings: Settings, args: argparse.Namespace):
     """Local operator credentials authorize this operation; never expose via public input."""
-    settings.require_bot()
     destination = int(settings.channel_id or "")
+    if args.action != "configure-capacity":
+        settings.require_bot()
     database = Database.from_settings(settings)
+    if args.action == "configure-capacity":
+        try:
+            service = PublicationService(
+                database.unit_of_work,
+                reply_chains=ReplyChainService(
+                    database.unit_of_work, destination_chat_id=destination
+                ),
+                transport=None,
+                destination_chat_id=destination,
+                scope_id=args.scope,
+            )
+            await service.configure_capacity(args.capacity)
+            return {"status": "capacity_configured", "scope": args.scope, "capacity": args.capacity}
+        finally:
+            await database.dispose()
     bot = create_configured_bot(settings)
     try:
         service = PublicationService(
@@ -63,6 +79,7 @@ def main() -> int:
         "action",
         choices=[
             "status",
+            "configure-capacity",
             "recover-abandoned",
             "confirm",
             "prove-non-delivery",
@@ -72,6 +89,8 @@ def main() -> int:
     )
     parser.add_argument("publication_id", nargs="?")
     parser.add_argument("--message-id", type=int)
+    parser.add_argument("--scope", default="production")
+    parser.add_argument("--capacity", type=int)
     parser.add_argument(
         "--bot-stopped",
         action="store_true",
@@ -79,6 +98,8 @@ def main() -> int:
         help="assert exclusive local operator ownership",
     )
     args = parser.parse_args()
+    if args.action == "configure-capacity" and (args.capacity is None or args.capacity < 1):
+        parser.error("configure-capacity requires a positive --capacity")
     try:
         result = asyncio.run(execute(Settings(), args))
     except Exception:  # noqa: BLE001 - never print credentials or API exceptions

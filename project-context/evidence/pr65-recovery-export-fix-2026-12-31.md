@@ -1,0 +1,5 @@
+# PR 65 validator recovery and evidence export
+
+The December 31 review found that a missing validator before slot reservation recorded a terminal worker failure, and a valid fallback slot with multiple item folders for one creator could break evidence export. The source change records validator unavailability without declaring the window terminal; an operator may explicitly restart after repair, and the original ownership, authorization, deadline, ledger and journal fences are checked again. A previously reserved slot remains blocked rather than retried blindly.
+
+The snapshot keeps an acquisition and publication row for every item and aggregates source counts, selecting the confirmed receipt for the creator summary. Offline tests exercise the main-entry failure and repaired restart, the claimed-slot fence, rejected-then-successful fallback, exhausted fallback, archive contents and ledger totals. These tests are synthetic and do not establish deployment or permission for an additional live window.

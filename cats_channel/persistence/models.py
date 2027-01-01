@@ -301,6 +301,53 @@ class ReplyEntryTokenModel(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PublicationCreatorClaimModel(Base):
+    __tablename__ = "publication_creator_claims"
+    canonical_channel_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    thread_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("cat_threads.id", ondelete="RESTRICT"), nullable=False, unique=True
+    )
+
+
+class PublicationCapacityScopeModel(Base):
+    __tablename__ = "publication_capacity_scopes"
+    __table_args__ = (
+        CheckConstraint(
+            "capacity IS NULL OR capacity > 0", name="ck_publication_capacity_positive"
+        ),
+        CheckConstraint(
+            "reserved >= 0 AND (capacity IS NULL OR reserved <= capacity)",
+            name="ck_publication_capacity_reserved",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    capacity: Mapped[int | None] = mapped_column(Integer)
+    reserved: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+
+class PublicationCapacityReservationModel(Base):
+    __tablename__ = "publication_capacity_reservations"
+    __table_args__ = (
+        UniqueConstraint(
+            "canonical_provider",
+            "canonical_media_id",
+            "destination_chat_id",
+            name="uq_publication_canonical_destination",
+        ),
+    )
+    canonical_provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    canonical_media_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    submission_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("cat_video_submissions.id", ondelete="RESTRICT"), primary_key=True
+    )
+    destination_chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    scope_id: Mapped[str] = mapped_column(
+        String(80),
+        ForeignKey("publication_capacity_scopes.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+
 class PublicationModel(TimestampMixin, Base):
     __tablename__ = "publications"
     __table_args__ = (
@@ -441,6 +488,13 @@ discovery_scan_runs = sa.Table(
     sa.Column("requests", sa.Integer(), nullable=False),
     sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
     sa.UniqueConstraint("watchlist_id", "provider", "cycle", name="uq_discovery_scan_cycle"),
+)
+discovery_review_handoffs = sa.Table(
+    "discovery_review_handoffs",
+    Base.metadata,
+    sa.Column("run_id", sa.String(36), primary_key=True),
+    sa.Column("watchlist_id", sa.String(36), sa.ForeignKey("watched_channels.id"), nullable=False),
+    sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
 )
 discovery_checkpoints = sa.Table(
     "discovery_checkpoints",

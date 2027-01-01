@@ -89,3 +89,42 @@ pytest suite runs the historical fixture replay; this gate proves DTO compatibil
 only. Live extraction and the recommended Data API adapter remain unqualified.
 
 The [policy and retention decision](YOUTUBE_API_POLICY_AND_RETENTION.md) gates live API-backed discovery under #51. Keep the #18 resolver, #19 provider and #20 ledger independently reviewable. Scheduling (#21), media acquisition (#22) and link-only review (#52) retain independent acceptance criteria.
+
+## CAT-PILOT-02 owner-controlled metadata observation
+
+The [current runbook](cat-pilot-02/RUNBOOK.md) and [mode boundaries](cat-pilot-02/CLEARANCE.md)
+supersede earlier pilot request packets. #51 tracks use and deletion risks.
+#17 covers documented uploads observations. #21 retains its independent scheduler
+criteria and #9 owns host qualification. #22 requires separate item-specific
+acquisition and publication rights and qualification. Source integration follows
+#63, #64, #65 with revalidation after changes to the stack.
+
+### Private roster delivery follow-up
+
+The [live checkpoint](cat-pilot-02/PRIVATE-WINDOW.md) covers the separate owner-run
+workflow. Use the latest unposted eligible Short for each available creator.
+The 24-hour private cadence differs from the #21 four-hour scheduling contract.
+Keep one publication per creator and nine total including the qualification item.
+
+
+### Opt-in discovery-to-review source path
+
+`YouTubeShortsScanProvider` adapts the experimental UUSH listing to the scanner.
+`OneShotScanner(..., allow_provider_observations=True)` explicitly permits bounded,
+expiring provider observations; the default remains synthetic-only. The explicit
+`DiscoveryReviewPipeline.run_due(enabled=True)` connects an injected scheduler to
+`DiscoveryReviewWorker`, which admits matching provider observations, acquires a
+validated yt-dlp library item, checks the exact video and creator, and queues a
+normal intent for review. A durable provenance marker and the existing unique source
+identity allow interrupted submissions and intents to be reconciled without a second
+submission. Completed opt-in scans atomically record a durable review-handoff marker;
+each tick drains markers before and after scanning, and removes one only after its
+handoff succeeds. If the underlying retained observations expire, the marker remains
+blocked for operator reconciliation rather than silently acknowledging lost data.
+Migration 0010 does not infer handoffs from pre-migration completed runs; those runs
+need explicit operator rescan or reconciliation. Review approval and publication remain separate. The pipeline does not
+start a task, configure a host scheduler, migrate roster history, or authorize live
+API use. The scan-claim repository still accepts only watchlist entries with synthetic
+resolution evidence, so this source path does not yet admit real resolved creators.
+UUSH classification, policy and retention, source rights, host operation, and the
+shared authority with the standalone roster still require qualification.

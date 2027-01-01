@@ -10,7 +10,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontext
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from aiogram import Bot
+from aiogram import Bot, F
 from aiogram.exceptions import TelegramNetworkError
 from aiogram.fsm.storage.base import BaseStorage
 from aiogram.methods import GetMe
@@ -25,7 +25,7 @@ from .dispatcher import ApplicationDispatcher
 from .entry import ReplyTargetResolver, UnavailableReplyTargetResolver
 from .errors import bot_api_diagnostic_error
 from .flow import PrivateFlowCoordinator, PrivateFlowMiddleware, VideoArrivalMiddleware
-from .handlers import create_admin_router
+from .handlers import create_admin_router, install_intake_error_handler
 from .lifecycle import complete_cleanup
 from .review_isolation import review_destinations, verify_review_isolation
 from .telegram_media import TelegramHostedMediaAdapter, TelegramMediaAdapter
@@ -239,7 +239,7 @@ def create_bot_application(
             raise ValueError("Persistent reply entries require numeric CHANNEL_ID") from None
 
         async def authorize_actor(actor_id, target):
-            return actor_id == settings.admin_user_id
+            return actor_id > 0
 
         reply_chains = ReplyChainService(persistence_unit_of_work, destination_chat_id=destination)
         reply_target_resolver = DatabaseReplyTargetResolver(
@@ -286,6 +286,9 @@ def create_bot_application(
                     and settings.review_isolation_mode == "private_pilot"
                     else ()
                 ),
+                pilot_scope_required=settings.review_isolation_mode == "private_pilot",
+                pilot_scope=settings.pilot_publication_scope,
+                pilot_capacity=settings.pilot_publication_capacity,
                 rejection_notifier=owned_bot.send_message,
                 logger=app_logger,
             )
@@ -339,6 +342,33 @@ def create_bot_application(
         )
     )
     dispatcher.include_router(router)
+    if review_service is not None:
+        # Public users can enter only through a reply link and submit a video to review.
+        from .routers.post import create_post_router
+
+        public = create_post_router(public=True)
+        install_intake_error_handler(public, operation_registry)
+        public.message.filter(
+            F.chat.type == "private",
+            F.from_user.id != settings.admin_user_id,
+            (
+                F.text.startswith("/start")
+                | F.text.startswith("/help")
+                | F.text.startswith("/cancel")
+                | F.video
+            ),
+        )
+        public.message.outer_middleware(VideoArrivalMiddleware(flow_coordinator))
+        public.message.middleware(PrivateFlowMiddleware(flow_coordinator))
+        public.message.outer_middleware(
+            OperationLoggingMiddleware(
+                app_logger,
+                registry=operation_registry,
+                clock=clock,
+                correlation_id_factory=correlation_id_factory,
+            )
+        )
+        dispatcher.include_router(public)
     return BotApplication(
         settings=settings,
         dispatcher=dispatcher,

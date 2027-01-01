@@ -127,3 +127,25 @@ def _valid_cursor(value: object) -> bool:
         and 0 < len(value) <= 2048
         and all(33 <= ord(character) < 127 for character in value)
     )
+
+
+class YouTubeShortsScanProvider:
+    """Adapt the experimental Shorts playlist to the scanner's bounded page contract."""
+
+    def __init__(self, session, *, api_key: str):
+        self.session = session
+        self.api_key = api_key
+
+    async def page(self, entry, cursor, *, limit):
+        from .scanner import FetchedPage
+
+        provider = YouTubePlaylistProvider(
+            self.session,
+            api_key=self.api_key,
+            channel_id=entry.channel_id,
+            experimental_shorts=True,
+        )
+        page = await provider.page(cursor, limit=limit)
+        return FetchedPage(
+            page, page.items_examined if page.items_examined is not None else len(page.candidates)
+        )

@@ -1,0 +1,363 @@
+{
+  "run_id": "aa7805bd27b56f6d9908de8d1258f8e6",
+  "mode": "synthetic",
+  "plan": {
+    "pilot": "CAT-PILOT-02",
+    "start": 1767225600,
+    "deadline": 1767312000,
+    "delete_at": 1767398400,
+    "source": "experimental UUSH",
+    "route": "www.googleapis.com/youtube/v3/playlistItems",
+    "creators": [
+      "UClFN9LShD_Pv0wnSeUKbUZw",
+      "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "UCwcsDWGip6vtiZyCnvDoClQ",
+      "UCpLQXR116cLVUa1LRY8KS4w",
+      "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "UCTCOnxnWsjYiFByBqTJbLOw"
+    ],
+    "spacing": 1600,
+    "slots": 54,
+    "grace_seconds": 120,
+    "rows": 30,
+    "attempt_cap": 63,
+    "retries_per_slot": 1,
+    "retries_total": 9,
+    "review_scope": "issue 51: per-creator playlist observations, local identity joins, age, coverage, ranking and private export; no media or Telegram",
+    "python": "ca969be9adfbddc0a593745da84da0348a4c2baf849daae18806a344708934c4",
+    "code": "29914a35cd2174a16a5f69d84a27c1631ef7ebb1d9d5c20845bd415b58390545",
+    "roster_digest": "66d4ad60c2d97f29a71cd6964985589e787e3d2742fced25a1ae2db769ea148d"
+  },
+  "stop": "deadline",
+  "clock": "accelerated",
+  "media_operations": 0,
+  "publications": 0,
+  "start_utc": "2026-01-01T00:00:00+00:00",
+  "deadline_utc": "2026-01-02T00:00:00+00:00",
+  "delete_at_utc": "2026-01-03T00:00:00+00:00",
+  "creators": [
+    {
+      "creator": 0,
+      "channel_id": "UClFN9LShD_Pv0wnSeUKbUZw",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.22,
+      "median_age_at_first_detection_s": 600.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 1,
+      "channel_id": "UCwmGHKwW6AE_NBQ3CNcO9-A",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.252,
+      "median_age_at_first_detection_s": 2200.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 2,
+      "channel_id": "UCv5R_Lzpu-4PopdHiDaH7-A",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.2125,
+      "median_age_at_first_detection_s": 3800.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 3,
+      "channel_id": "UCwcsDWGip6vtiZyCnvDoClQ",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.2575,
+      "median_age_at_first_detection_s": 5400.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 4,
+      "channel_id": "UCpLQXR116cLVUa1LRY8KS4w",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.213,
+      "median_age_at_first_detection_s": 7000.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 5,
+      "channel_id": "UC8P4HIRzjjnxU-MQX0QHLUw",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.22799999999999998,
+      "median_age_at_first_detection_s": 8600.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 6,
+      "channel_id": "UCF1Rpn0RGyQ3sceOurMBqPA",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.28400000000000003,
+      "median_age_at_first_detection_s": 10200.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 7,
+      "channel_id": "UCXUuoIv6vtfjGU3KvBK2qyw",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.22849999999999998,
+      "median_age_at_first_detection_s": 11800.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    },
+    {
+      "creator": 8,
+      "channel_id": "UCTCOnxnWsjYiFByBqTJbLOw",
+      "scheduled": 6,
+      "started": 6,
+      "ok": 6,
+      "nonempty": 6,
+      "limited_pages": 0,
+      "attempts": 6,
+      "unique": 6,
+      "observations": 21,
+      "historical": 1,
+      "new_publications": 5,
+      "unknown_time": 0,
+      "repeats": 15,
+      "within_page_duplicates": 0,
+      "median_latency_ms": 0.1785,
+      "median_age_at_first_detection_s": 13400.0,
+      "coverage": 1.0,
+      "coverage_wilson95": [
+        0.6097,
+        1.0
+      ],
+      "viability": "fixture_only",
+      "rank": 1
+    }
+  ],
+  "resources": {
+    "rss_peak_kib": {
+      "n": 54,
+      "min": 34384,
+      "median": 34384.0,
+      "p95": 34384,
+      "max": 34384
+    },
+    "available_kib": {
+      "n": 54,
+      "min": 1912020,
+      "median": 1912192.0,
+      "p95": 1918252,
+      "max": 1918252
+    },
+    "total_kib": {
+      "n": 54,
+      "min": 3906212,
+      "median": 3906212.0,
+      "p95": 3906212,
+      "max": 3906212
+    },
+    "swap_used_kib": {
+      "n": 54,
+      "min": 2277304,
+      "median": 2277304.0,
+      "p95": 2277304,
+      "max": 2277304
+    },
+    "swap_total_kib": {
+      "n": 54,
+      "min": 3145720,
+      "median": 3145720.0,
+      "p95": 3145720,
+      "max": 3145720
+    },
+    "disk_free": {
+      "n": 54,
+      "min": 9951096832,
+      "median": 9951444992.0,
+      "p95": 9951612928,
+      "max": 9951617024
+    },
+    "db_bytes": {
+      "n": 54,
+      "min": 32768,
+      "median": 32768.0,
+      "p95": 40960,
+      "max": 40960
+    },
+    "cpu_s": 0.12482692599999987,
+    "host_rx_delta": 32420,
+    "host_tx_delta": 30833,
+    "request_bytes": 0,
+    "response_bytes": 0,
+    "sample_count": 54,
+    "scope": "Active checks only. Host counters include other users. URL path and payload bytes exclude headers and TLS. Unknown if interrupted."
+  },
+  "reliability": {
+    "checks": {
+      "ok": 54
+    },
+    "calls": {
+      "ok": 54
+    },
+    "retries": 0,
+    "response_ms": {
+      "n": 54,
+      "min": 0.165,
+      "median": 0.236,
+      "p95": 0.332,
+      "max": 0.347
+    },
+    "success_over_54": 1.0
+  },
+  "identities": {
+    "observations": 189,
+    "unique": 54,
+    "historical": 9,
+    "new_publications": 45,
+    "unknown_time": 0,
+    "repeats": 135,
+    "within_page_duplicates": 0
+  },
+  "uncertainty": "Six correlated checks per source. Wilson intervals are descriptive. A single experimental playlist page cannot establish recall or Shorts membership.",
+  "decision": "OFFLINE ONLY"
+}

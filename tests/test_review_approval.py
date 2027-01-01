@@ -781,3 +781,94 @@ async def test_isolation_gate_and_rejection_through_composed_application(
         app.dispatcher.start_polling.assert_not_awaited()
         assert (await service.get(item.id)).decision_state == "pending"
     assert not any(isinstance(method, SendVideo) for method in session.methods)
+
+
+async def test_public_reply_video_goes_to_review_and_preserves_creator_tail(chain_database):
+    from aiogram.types import Video
+    from test_bot_submission_intake import message_update
+    from test_publication import DESTINATION as CHANNEL
+    from test_publication import Transport
+    from test_reply_chains import seed
+
+    from cats_channel.bot.application import create_bot_application
+    from cats_channel.bot.telegram_media import TelegramHostedMediaAdapter
+    from cats_channel.config import Settings
+
+    db = chain_database
+    config = Settings(
+        _env_file=None,
+        bot_token="123456:TEST_TOKEN",
+        admin_user_id=42,
+        channel_id=str(CHANNEL),
+        review_channel_id=CHAT,
+    )
+    bot = Bot("123456:TEST_TOKEN", session=RecordingSession())
+    delivery = Transport()
+    app = create_bot_application(
+        config,
+        bot=bot,
+        persistence_unit_of_work=db.unit_of_work,
+        telegram_media_adapter=TelegramHostedMediaAdapter(config),
+    )
+    publisher = app.dispatcher.workflow_data["publication_service"]
+    publisher.transport = delivery
+    review = app.dispatcher.workflow_data["review_service"]
+    review.transport = AsyncMock()
+    review.transport.send_review.return_value = TelegramMessageRef(CHAT, 99)
+    thread, first = await seed(db, "creator-a")
+    await publisher.chains.create_normal_intent(first.id, thread.id)
+    root = await publisher.approve_pilot(first.id)
+    token = delivery.markup[-1][1]
+    try:
+        await app.dispatcher.feed_update(
+            bot, message_update(text=f"/start catreply_{token}", user_id=77)
+        )
+        await app.dispatcher.feed_update(
+            bot,
+            message_update(
+                update_id=2,
+                user_id=77,
+                video=Video(
+                    file_id="public-file",
+                    file_unique_id="public-unique",
+                    width=320,
+                    height=480,
+                    duration=5,
+                    file_size=1000,
+                ),
+            ),
+        )
+        async with db.unit_of_work() as uow:
+            projection = await uow.projections.get_by_reference(TelegramMessageRef(77, 2))
+            assert projection is not None
+            intent = await uow.intents.get_for_submission(projection.submission_id)
+            item = await uow.reviews.for_submission(projection.submission_id, CHAT)
+            assert intent.selected_parent_post_id == root.post_id
+        assert item is not None and item.delivery_state == "confirmed"
+        approved = await review.approve(
+            item.id, item.version, actor_id=42, chat_id=CHAT, message_id=99
+        )
+        assert approved.decision_state == "approved"
+        assert delivery.sends[-1][1] == TelegramMessageRef(CHANNEL, 1)
+        async with db.unit_of_work() as uow:
+            assert (await uow.threads.get(thread.id)).tail_post_id == root.post_id
+        _, second = await seed(db, "creator-a")
+        await publisher.chains.create_normal_intent(second.id, thread.id)
+        await publisher.approve_pilot(second.id)
+        assert delivery.sends[-1][1] == TelegramMessageRef(CHANNEL, 1)
+    finally:
+        await bot.session.close()
+
+
+async def test_rejection_releases_preplacement_capacity(review_setup):
+    from cats_channel.persistence.models import PublicationCapacityScopeModel
+
+    db, submission, _, _, service = review_setup
+    item = await service.enqueue(submission.id)
+    async with db.unit_of_work() as uow:
+        await uow.publications.configure_capacity("pilot:reject", 1)
+        await uow.publications.reserve_capacity(submission.id, DESTINATION, "pilot:reject")
+    result = await service.reject(item.id, item.version, actor_id=42, chat_id=CHAT, message_id=99)
+    assert result.decision_state == "rejected"
+    async with db.session_factory() as session:
+        assert (await session.get(PublicationCapacityScopeModel, "pilot:reject")).reserved == 0

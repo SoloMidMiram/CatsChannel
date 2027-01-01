@@ -342,3 +342,41 @@ async def test_unexpected_resolver_failure_logs_no_token_or_private_body(capsys)
     assert any("unexpected internal error" in text.lower() for text in sent_texts(session))
     assert await context(app, bot).get_state() is None
     assert app.operation_registry.pending_count == app.flow_coordinator.pending_count == 0
+
+
+async def test_public_reply_entry_requires_review_and_preserves_exact_target():
+    session = RecordingSession()
+    bot = Bot(BOT_TOKEN, session=session)
+    configured = settings().model_copy(
+        update={"channel_id": "-100123456789", "review_channel_id": -100987654321}
+    )
+    app = create_bot_application(
+        configured, bot=bot, media_service=AsyncMock(), persistence_unit_of_work=lambda: None
+    )
+    token = new_reply_token()
+    target = ReplyTarget(str(uuid4()), str(uuid4()))
+    resolver = AsyncMock()
+    resolver.resolve.return_value = target
+    app.dispatcher.workflow_data["reply_target_resolver"] = resolver
+    await app.dispatcher.feed_update(bot, update(f"/start catreply_{token}", user_id=999))
+    resolver.resolve.assert_awaited_once_with(token, actor_id=999)
+    assert await context(app, bot, user_id=999, chat_id=999).get_data() == {
+        "thread_id": target.thread_id,
+        "parent_post_id": target.post_id,
+    }
+    assert "video for review" in sent_texts(session)[-1]
+    await app.dispatcher.feed_update(bot, update("/cancel", user_id=999))
+    assert await context(app, bot, user_id=999, chat_id=999).get_state() is None
+
+
+async def test_public_start_explains_how_to_open_reply_button():
+    session = RecordingSession()
+    bot = Bot(BOT_TOKEN, session=session)
+    configured = settings().model_copy(
+        update={"channel_id": "-100123456789", "review_channel_id": -100987654321}
+    )
+    app = create_bot_application(
+        configured, bot=bot, media_service=AsyncMock(), persistence_unit_of_work=lambda: None
+    )
+    await app.dispatcher.feed_update(bot, update("/start", user_id=999))
+    assert "Reply with a cat" in sent_texts(session)[-1]

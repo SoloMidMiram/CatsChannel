@@ -257,18 +257,12 @@ async def test_real_dispatcher_enforces_one_active_media_task(bot_and_session, t
     assert sum(isinstance(method, SendVideo) for method in session.methods) == 1
 
 
-async def test_publish_copies_replied_video_to_the_single_configured_channel(bot_and_session):
+async def test_publish_never_bypasses_moderated_intake(bot_and_session):
     bot, session = bot_and_session
     application = create_bot_application(settings(), media_service=AsyncMock())
-
     await application.dispatcher.feed_update(bot, update("/publish", reply_video=True))
-
-    copies = [method for method in session.methods if isinstance(method, CopyMessage)]
-    assert len(copies) == 1
-    assert copies[0].chat_id == -100123456789
-    assert copies[0].from_chat_id == ADMIN_ID
-    assert copies[0].message_id == 50
-    assert sent_texts(session)[-1] == "Published to the configured channel."
+    assert not any(isinstance(method, CopyMessage) for method in session.methods)
+    assert "Use /post" in sent_texts(session)[-1]
 
 
 async def test_unexpected_failure_uses_real_error_router_and_safe_logging(capsys):
@@ -380,11 +374,9 @@ async def test_unexpected_exception_code_is_never_logged(bot_and_session, capsys
     assert not application.media_gate.locked()
 
 
-@pytest.mark.parametrize("operation", ["upload", "publish"])
-async def test_telegram_api_failure_uses_safe_policy_and_does_not_retry(
-    tmp_path, capsys, operation
-):
-    failed_type = SendVideo if operation == "upload" else CopyMessage
+async def test_telegram_api_failure_uses_safe_policy_and_does_not_retry(tmp_path, capsys):
+    operation = "upload"
+    failed_type = SendVideo
 
     class FailingSession(RecordingSession):
         async def make_request(self, bot, method, timeout=None):
@@ -400,13 +392,7 @@ async def test_telegram_api_failure_uses_safe_policy_and_does_not_retry(
     application = create_bot_application(
         settings(), media_service=service, logger=configure_logging("INFO")
     )
-    request = (
-        update(f"/download {VIDEO_URL}")
-        if operation == "upload"
-        else update("/publish", reply_video=True)
-    )
-
-    await application.dispatcher.feed_update(bot, request)
+    await application.dispatcher.feed_update(bot, update(f"/download {VIDEO_URL}"))
 
     code = f"telegram_{operation}"
     policy = error_record(code)
@@ -645,3 +631,29 @@ async def test_catalog_block_never_relays_or_downloads(bot_and_session, monkeypa
     relay.assert_not_awaited()
     service.acquire_async.assert_not_called()
     assert "paused" in sent_texts(session)[-1]
+
+
+async def test_catalog_miss_uses_opt_in_known_video_lookup(bot_and_session, monkeypatch, tmp_path):
+    from cats_channel.adapters.shorts_metadata import ShortMetadata
+    from cats_channel.errors import MediaError
+
+    bot, _ = bot_and_session
+    creator = "UC" + "B" * 22
+    path = tmp_path / "shorts.jsonl"
+    path.write_bytes(b"")
+    cfg = settings(
+        telegram_auto_links=True,
+        telegram_shorts_catalog=path,
+        telegram_shorts_creators=[creator],
+        telegram_shorts_video_api_key="fixture-key",
+        telethon_session=tmp_path / "session",
+    )
+    app = create_bot_application(cfg, media_service=AsyncMock())
+    monkeypatch.setattr("cats_channel.bot.auto_links.resolve_short", AsyncMock(return_value=None))
+    lookup = AsyncMock(return_value=ShortMetadata("Older cat", f"channel/{creator}", "Cat", {}))
+    monkeypatch.setattr("cats_channel.bot.auto_links.lookup_configured_video", lookup)
+    relay = AsyncMock(side_effect=MediaError(code="cancelled"))
+    monkeypatch.setattr("cats_channel.bot.auto_links.relay_link", relay)
+    await app.dispatcher.feed_update(bot, update("https://youtube.com/shorts/abcd1234567"))
+    lookup.assert_awaited_once_with("abcd1234567", (creator,), "fixture-key")
+    relay.assert_awaited_once()

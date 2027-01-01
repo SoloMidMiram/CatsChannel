@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from ..discovery.domain import PageResult, Status, WatchlistError
 from .discovery_repositories import SqlAlchemyWatchlistRepository
@@ -20,6 +20,9 @@ from .models import (
 )
 from .models import (
     discovery_observations as observations,
+)
+from .models import (
+    discovery_review_handoffs as review_handoffs,
 )
 from .models import (
     discovery_scan_runs as runs,
@@ -158,6 +161,7 @@ class SqlAlchemyDiscoveryLedger:
         requests: int,
         expires_at: datetime,
         coverage_through: datetime | None = None,
+        allow_provider_observations: bool = False,
     ) -> ScanLease:
         """Commit page observations and progress together, or raise for caller rollback."""
         await SqlAlchemyWatchlistRepository(self.session).lock()
@@ -222,9 +226,14 @@ class SqlAlchemyDiscoveryLedger:
             else:
                 seen.append(cursor)
 
-        # Every input is synthetic in this slice. Real API retention requires a separate policy.
+        # Real provider records require explicit opt-in; callers own policy qualification.
         for candidate in page.candidates:
-            if candidate.discovery_method != "synthetic":
+            if candidate.discovery_method != "synthetic" and not (
+                allow_provider_observations is True
+                and candidate.discovery_method == "youtube_uush"
+                and candidate.classification == "shorts_playlist"
+                and "video_owner_channel_id" in candidate.evidence
+            ):
                 raise WatchlistError("discovery_data_category_unapproved")
             if candidate.provider != run.provider:
                 raise WatchlistError("candidate_provider_mismatch")
@@ -251,6 +260,20 @@ class SqlAlchemyDiscoveryLedger:
         await self.session.execute(
             update(checkpoints).where(*scope).values(cursor=cursor, seen_cursors=seen, **progress)
         )
+        if state == "completed" and allow_provider_observations is True:
+            oldest_expiry = await self.session.scalar(
+                select(func.min(candidates.c.expires_at)).where(
+                    candidates.c.watchlist_id == run.watchlist_id,
+                    candidates.c.provider == run.provider,
+                )
+            )
+            await self.session.execute(
+                insert(review_handoffs).values(
+                    run_id=run.id,
+                    watchlist_id=run.watchlist_id,
+                    expires_at=oldest_expiry or expires_at,
+                )
+            )
         return ScanLease(run.id, lease.owner, version, cursor, state, lease.started_at)
 
     async def restart(self, lease: ScanLease) -> ScanLease:
@@ -322,6 +345,17 @@ class SqlAlchemyDiscoveryLedger:
         )
         return tuple(dict(row) for row in result.mappings())
 
+    async def pending_review_handoffs(self):
+        result = await self.session.execute(
+            select(review_handoffs).order_by(review_handoffs.c.expires_at, review_handoffs.c.run_id)
+        )
+        return tuple(dict(row) for row in result.mappings())
+
+    async def finish_review_handoff(self, run_id):
+        await self.session.execute(
+            delete(review_handoffs).where(review_handoffs.c.run_id == run_id)
+        )
+
     @staticmethod
     def _scope(watchlist_id, provider):
         return checkpoints.c.watchlist_id == watchlist_id, checkpoints.c.provider == provider
@@ -337,9 +371,12 @@ class SqlAlchemyDiscoveryLedger:
             current = None
         if current and current.watchlist_id != run.watchlist_id:
             raise WatchlistError("candidate_source_mismatch")
+        category = "synthetic" if candidate.discovery_method == "synthetic" else "provider"
+        if current and current.current.get("category") != category:
+            raise WatchlistError("candidate_category_mismatch")
 
         data = {
-            "category": "synthetic",
+            "category": category,
             "method": candidate.discovery_method,
             "classification": candidate.classification,
             "title": candidate.title,

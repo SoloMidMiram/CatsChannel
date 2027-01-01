@@ -13,7 +13,12 @@ from tempfile import NamedTemporaryFile
 from aiogram import Bot, F, Router
 from aiogram.types import Message
 
-from ..adapters.shorts_metadata import ListingBlocked, ListingUnavailable, resolve_short
+from ..adapters.shorts_metadata import (
+    ListingBlocked,
+    ListingUnavailable,
+    lookup_configured_video,
+    resolve_short,
+)
 from ..adapters.telegram_link_details import channel_path
 from ..adapters.telegram_links import RelayVideo, direct_link, relay_link
 from ..config import Settings
@@ -124,6 +129,9 @@ class PrivateLinkRelay:
                     raise ListingUnavailable
                 if catalog:
                     metadata = await resolve_short(catalog, canonical[-11:], creators)
+                api_key = self.settings.telegram_shorts_video_api_key.get_secret_value()
+                if creators and not metadata and api_key:
+                    metadata = await lookup_configured_video(canonical[-11:], creators, api_key)
                 if creators and not metadata:
                     await message.answer(
                         "This video was absent from the configured creators’ recent Shorts. Stopped before relay."

@@ -1,0 +1,5 @@
+# PR 65 completed-scan review handoff recovery
+
+Review comment 5116832791 correctly identified that the pipeline consumed scheduler slots before a failed handoff could be retried. Completed explicitly opted-in scans now insert a durable handoff marker in the scan completion transaction. Every enabled pipeline tick drains these markers independently of future slots and deletes a marker only after worker success. A restarted pipeline can recover the final staggered or four-hour slot without another acquisition. Expired observation evidence leaves a blocked marker for operator reconciliation; it is not silently acknowledged. Migration 0010 refuses to discard pending markers on downgrade.
+
+The migration does not infer handoff markers for scans completed before it was installed; explicit rescan or reconciliation is needed for such runs. Tests are offline and use SQLite; disposable PostgreSQL requires its separately configured test instance. No live ingestion, publication or deployment was performed. Shared roster publication authority remains unresolved.
