@@ -238,6 +238,7 @@ def test_metadata_command_and_identity(worker, monkeypatch):
     command = Mock(
         return_value=SimpleNamespace(
             returncode=0,
+            stderr=b"",
             stdout=json.dumps(
                 {"id": vid, "title": "Title", "channel_id": source["channel_id"], "duration": 24}
             ),
@@ -327,7 +328,7 @@ def test_failed_download_falls_back_and_remaining_slots_continue(worker, monkeyp
         if vid == "failed00000":
             worker.write(
                 worker.window / vid / "retrieved-media.json",
-                {"state": "rejected", "category": "telegram_download"},
+                {"state": "rejected", "category": "media_validation"},
             )
             return SimpleNamespace(returncode=1)
         return original_child(script, vid, limit, owner)
@@ -361,7 +362,7 @@ def test_snapshot_preserves_every_fallback_attempt(worker, monkeypatch, exhauste
             worker.write(folder / "bot-requested.json", {"requested": True})
             worker.write(
                 folder / "retrieved-media.json",
-                {"id": vid, "state": "rejected", "category": "telegram_download"},
+                {"id": vid, "state": "rejected", "category": "media_validation"},
             )
             return SimpleNamespace(returncode=1)
         return original_child(script, vid, limit, owner)
@@ -378,7 +379,7 @@ def test_snapshot_preserves_every_fallback_attempt(worker, monkeypatch, exhauste
             {"failed00001", "failed00002"} if exhausted else {"failed00001"}
         )
         assert all(
-            x["failure_category"] == "telegram_download"
+            x["failure_category"] == "media_validation"
             for x in downloads
             if x["status"] == "rejected"
         )
@@ -436,3 +437,120 @@ def test_confirmed_parent_requires_same_creator_confirmed_destination():
         assert confirmed_parent(db, "another", -100123) is None
         with pytest.raises(ValueError, match="not confirmed"):
             confirmed_parent(db, "creator", -100456)
+
+
+@pytest.mark.parametrize(
+    ("status", "stderr", "stdout"),
+    [
+        (1, b"HTTP Error 429", b""),
+        (1, b"HTTP Error 403", b""),
+        (1, b"captcha", b""),
+        (0, b"WARNING: access blocked", b"{}"),
+        (0, b"", b"not json"),
+    ],
+)
+def test_metadata_failure_stops_before_another_candidate(
+    worker, monkeypatch, status, stderr, stdout
+):
+    worker.baseline = worker.time.time() - worker.time.monotonic()
+    monkeypatch.setattr(worker, "fetch_metadata", worker.real_fetch_metadata)
+    monkeypatch.setattr(
+        worker.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(returncode=status, stderr=stderr, stdout=stdout),
+    )
+    worker.time.now = worker.read(worker.window / "cadence.json")["due"][0]
+    with pytest.raises(RuntimeError, match="metadata lookup failed"):
+        worker.process(1, ORDER[0])
+    assert worker.session.index == 1
+    assert worker.release() == 2
+    assert len(list(worker.window.glob("*/owner-item.json"))) == 1
+    failures = [
+        x
+        for x in worker.rows(worker.window / "operations.jsonl")
+        if x["event"] == "metadata_lookup_failed"
+    ]
+    assert len(failures) == 1 and "stderr" not in failures[0]
+
+
+def test_downloader_response_categories_and_fail_closed():
+    from tools.roster.downloader_outcomes import classify
+
+    canonical = "https://www.youtube.com/watch?v=abcdefghijk"
+
+    def message(**changes):
+        data = {
+            "sender_id": 7,
+            "id": 12,
+            "raw_text": "",
+            "buttons": [],
+            "video": None,
+            "entities": [],
+            "document": None,
+            "file": None,
+        }
+        data.update(changes)
+        return SimpleNamespace(**data)
+
+    def category(*messages):
+        return classify(messages, sender_id=7, request_id=11, canonical=canonical)[0]
+
+    assert category() == "no_response"
+    assert category(message(raw_text="Subscribe to continue")) == "subscription"
+    assert category(message(raw_text="Your account is restricted")) == "account_restriction"
+    assert category(message(raw_text="processing")) == "unattributed_response"
+    assert (
+        category(message(document=SimpleNamespace(mime_type="audio/mpeg"))) == "unsupported_media"
+    )
+    assert (
+        category(message(video=True, raw_text="https://youtu.be/other123456"))
+        == "ambiguous_response"
+    )
+    kwargs = {
+        "video": True,
+        "raw_text": "https://youtu.be/abcdefghijk",
+        "document": SimpleNamespace(mime_type="video/mp4"),
+        "file": SimpleNamespace(duration=20, size=100),
+    }
+    assert category(message(**kwargs)) == "matched"
+    assert (
+        classify(
+            [message(**kwargs)],
+            sender_id=7,
+            request_id=11,
+            canonical=canonical,
+            previously_unattributed=True,
+        )[0]
+        == "ambiguous_response"
+    )
+    assert category(message(**kwargs), message(id=13, raw_text="unknown")) == "ambiguous_response"
+    assert category(message(**kwargs), message(**{**kwargs, "id": 13})) == "ambiguous_response"
+    assert (
+        category(message(**{**kwargs, "file": SimpleNamespace(duration=0, size=100)}))
+        == "invalid_duration"
+    )
+    assert (
+        category(message(**{**kwargs, "document": SimpleNamespace(mime_type="video/webm")}))
+        == "unsupported_media"
+    )
+    assert category(message(**{**kwargs, "sender_id": 9})) == "no_response"
+
+
+@pytest.mark.parametrize(
+    "category",
+    [
+        "subscription",
+        "account_restriction",
+        "ambiguous_response",
+        "timeout",
+        "unsupported_media",
+        "invalid_duration",
+        "telegram_download",
+        "telegram_bot_flow",
+    ],
+)
+def test_ambiguous_downloader_outcomes_never_advance(worker, category):
+    folder = worker.window / "unposted001"
+    folder.mkdir()
+    worker.write(folder / "retrieved-media.json", {"state": "rejected", "category": category})
+    assert worker.rejected_download(folder) is False

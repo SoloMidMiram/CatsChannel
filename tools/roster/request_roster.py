@@ -74,10 +74,10 @@ def go():
         settings.telegram_downloader_bot == downloader and settings.telegram_session_file.is_file()
     )
     import asyncio
-    import re
     from contextlib import asynccontextmanager
 
     from cats_channel.adapters import telegram_downloader as dl
+    from tools.roster.downloader_outcomes import classify
 
     receive = dl._receive_video
 
@@ -106,46 +106,19 @@ def go():
                     async def get_response(self):
 
                         until = time.monotonic() + 120
+                        observed_other = False
                         while time.monotonic() < until:
                             guard()
                             msgs = await client.get_messages(peer, limit=15, min_id=self.sent.id)
                             assert not any(m.out for m in msgs)
-                            matches = []
-                            for m in msgs:
-                                if m.sender_id != peer.id or m.id <= self.sent.id:
-                                    continue
-                                if (
-                                    not m.video
-                                    and m.buttons
-                                    and any(
-                                        "subscribe" in b.text.lower()
-                                        for row in m.buttons
-                                        for b in row
-                                    )
-                                ):
-                                    save("downloader-paused.json", {"reason": "subscription"})
-                                    raise PermissionError
-                                if not m.video:
-                                    continue
-                                links = [
-                                    getattr(x, "url", "") or "" for x in m.entities or []
-                                ] + re.findall("https://[^ ]+", m.raw_text or "")
-                                for link in links:
-                                    try:
-                                        matches_for_link = youtube_url(link.strip()) == canonical
-                                    except ValueError:
-                                        matches_for_link = False
-                                    if matches_for_link:
-                                        matches.append(m)
-                                        break
-                            if matches:
-                                assert len(matches) == 1
-                                msg = matches[0]
-                                assert (
-                                    msg.document.mime_type == "video/mp4"
-                                    and 0 < msg.file.duration <= 60
-                                    and 0 < msg.file.size <= 20 * 1024**2
-                                )
+                            category, msg = classify(
+                                msgs,
+                                sender_id=peer.id,
+                                request_id=self.sent.id,
+                                canonical=canonical,
+                                previously_unattributed=observed_other,
+                            )
+                            if category == "matched":
                                 save(
                                     "reply-check.json",
                                     {
@@ -160,8 +133,14 @@ def go():
                                     },
                                 )
                                 return msg
+                            if category not in ("no_response", "unattributed_response"):
+                                save("downloader-paused.json", {"reason": category})
+                                raise PermissionError("downloader response requires inspection")
+                            observed_other |= category == "unattributed_response"
                             await asyncio.sleep(4)
-                        raise TimeoutError
+                        category = "ambiguous_response" if observed_other else "timeout"
+                        save("downloader-paused.json", {"reason": category})
+                        raise TimeoutError("downloader response requires inspection")
 
                 yield ShortRequest()
 
@@ -216,7 +195,11 @@ def go():
         rec.update(
             state="rejected",
             reason=type(x).__name__,
-            category=getattr(x, "code", "unexpected"),
+            category=(
+                json.loads((root / "downloader-paused.json").read_text())["reason"]
+                if (root / "downloader-paused.json").is_file()
+                else getattr(x, "code", "unexpected")
+            ),
             line=__import__("traceback").extract_tb(x.__traceback__)[-1].lineno,
         )
     finally:

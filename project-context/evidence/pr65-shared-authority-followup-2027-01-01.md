@@ -1,0 +1,7 @@
+# PR 65 shared publication authority follow-up
+
+The isolated roster and production databases do not share the publication graph, source identity uniqueness, or durable send claims. A read-only duplicate check cannot serialize independent writers, and an isolated creator tail cannot establish the production tail. Repointing the roster at the production database is insufficient: the private window's historical publications and uncertain attempts need reconciliation, and roster release counting currently assumes its database contains only the nine-item pilot.
+
+A safe implementation requires one authoritative transactional unit of work for every writer, durable pilot scope membership for the original qualification and each roster item, explicit validation and reconciliation of both histories and all uncertain attempts, conflict detection, and a writer-quiesced reversible migration plan. Verify concurrent writer interleavings, unknown-parent blocking, graph identity, restart fencing, existing moderation authorization, and the original nine-delivery and one-per-creator limits. No live migration, deployment, or worker change is authorized by this source investigation. The cross-ledger P1 remains open until the authority and migration are implemented and independently reviewed.
+
+The metadata and downloader corrections in the candidate conservatively stop on extractor errors or warnings and classify uncertain downloader responses separately, rather than automatically advancing to another candidate. They do not address the separate shared-authority blocker.

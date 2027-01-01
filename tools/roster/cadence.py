@@ -179,37 +179,47 @@ def fetch_metadata(vid):
     assert re.fullmatch("[a-zA-Z0-9_-]{11}", vid)
     check()
     start = time.monotonic()
-    r = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-m",
-            "yt_dlp",
-            "--ignore-config",
-            "--no-cache-dir",
-            "--skip-download",
-            "--simulate",
-            "--no-playlist",
-            "--no-write-thumbnail",
-            "--no-write-subs",
-            "--ignore-no-formats-error",
-            "--socket-timeout",
-            "8",
-            "--extractor-retries",
-            "0",
-            "--retries",
-            "0",
-            "-J",
-            "https://www.youtube.com/watch?v=" + vid,
-        ],
-        check=False,
-        capture_output=True,
-        timeout=22,
-    )
-    if r.returncode:
-        return {"error": "extractor", "elapsed": round(time.monotonic() - start, 2)}
-    data = json.loads(r.stdout)
-    assert data["id"] == vid
+    try:
+        r = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-m",
+                "yt_dlp",
+                "--ignore-config",
+                "--no-cache-dir",
+                "--skip-download",
+                "--simulate",
+                "--no-playlist",
+                "--no-write-thumbnail",
+                "--no-write-subs",
+                "--ignore-no-formats-error",
+                "--socket-timeout",
+                "8",
+                "--extractor-retries",
+                "0",
+                "--retries",
+                "0",
+                "-J",
+                "https://www.youtube.com/watch?v=" + vid,
+            ],
+            check=False,
+            capture_output=True,
+            timeout=22,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        event("metadata_lookup_failed", category="extractor_unavailable", video=vid)
+        raise RuntimeError("metadata lookup failed; stop and inspect") from error
+    if r.returncode or r.stderr:
+        event("metadata_lookup_failed", category="extractor_failure", video=vid)
+        raise RuntimeError("metadata lookup failed; stop and inspect")
+    try:
+        data = json.loads(r.stdout)
+        if not isinstance(data, dict) or data.get("id") != vid:
+            raise ValueError("metadata identity mismatch")
+    except (ValueError, UnicodeDecodeError) as error:
+        event("metadata_lookup_failed", category="invalid_metadata", video=vid)
+        raise RuntimeError("metadata lookup failed; stop and inspect") from error
     return {
         "video": vid,
         "utc": stamp(),
@@ -331,8 +341,6 @@ def rejected_download(folder):
         return False
     data = read(report)
     if data.get("state") != "rejected" or data.get("category") not in (
-        "telegram_download",
-        "telegram_bot_flow",
         "format_unavailable",
         "media_validation",
         "upload_limit",
